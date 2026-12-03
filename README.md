@@ -125,6 +125,28 @@ Containers often cannot look up `.local` names. It worked in Docker Desktop on a
 | `P1_PORT` | `8321` | Port on your computer |
 | `P1_DATA` | `~/.p1reader` | Folder with settings and readings |
 
+### Without compose
+
+Build the image, then start the container:
+
+```bash
+docker build -t p1reader .
+docker run -d --name p1reader --restart unless-stopped \
+  -p 127.0.0.1:8321:8321 \
+  -e TZ=Europe/Amsterdam \
+  -v ~/.p1reader:/data/.p1reader \
+  p1reader
+```
+
+- To set the meter's address, add `-e P1_METER=192.168.x.x` before the image name.
+- In Windows PowerShell, put the command on one line and use `$HOME\.p1reader:/data/.p1reader` for the volume.
+- Options such as `--interval 30` go after the image name.
+- Stop and remove it with `docker rm -f p1reader`. Your data stays in `~/.p1reader`.
+
+### What is stored where
+
+The image only holds the code. Settings and readings stay in the mounted folder, so you can rebuild or remove the container without losing them. Edits to `prices.json` show up at once. After editing `config.json`, restart the container with `docker compose restart` or `docker restart p1reader`.
+
 On Linux the container runs as root, so the readings file will belong to root. Add `user: "1000:1000"` (your own ids) to the service in `compose.yaml` to avoid that.
 
 ## Options
