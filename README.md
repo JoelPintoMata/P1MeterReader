@@ -5,6 +5,9 @@ A small web dashboard for the [HomeWizard P1 meter](https://www.homewizard.com/p
 - current power, meter totals and today's totals, in euros and in kWh or m³
 - graphs of net power, electricity import and export, and gas for the last hour, 24 hours, 7 days or 30 days
 - a comparison with up to three earlier periods
+- graphs of power, voltage and current per phase
+- the highest 15 minutes of import, worked out from the readings
+- power quality: failures, the log of long failures, voltage dips and voltage peaks
 - the current weather, and how it relates to your gas use and export
 
 It is written in Python with the standard library only, so there is nothing to install besides Python 3.9 or newer. It is written for macOS, Windows and Linux, but has only been tested on macOS.
@@ -168,7 +171,8 @@ The meter sends usage but no prices, so the euro amounts use `prices.json`. Fill
 
 - The example values are the average offers [energievergelijk.nl](https://www.energievergelijk.nl/energieprijzen) listed on 3 December 2026.
 - Export has the same price as import because of Dutch net metering (salderen), which ends on 1 January 2027. Lower `export_per_kwh` then.
-- There is one import price. Separate peak and off-peak rates, feed-in fees and fixed costs are not included.
+- If your contract has separate rates, add `import_t1_per_kwh` and `import_t2_per_kwh` (and the same for `export`) to `prices.json`. Both of a pair are needed. On Dutch meters, T1 is the low rate and T2 the normal rate. `import_per_kwh` stays as the price for readings from before version 1.9.0, which have no split.
+- Feed-in fees and fixed costs are not included.
 - The euro amounts for the meter totals apply today's price to everything since the meter started. They are not what you paid.
 
 ## Good to know
@@ -177,6 +181,10 @@ The meter sends usage but no prices, so the euro amounts use `prices.json`. Fill
 - After a break, the first bar also includes what was used during the break. Its tooltip and the table say so.
 - Earlier periods in a comparison stop at the same point as the current one, so the totals cover equal time.
 - "Today" counts from midnight. If the app was not running then, it counts from the first reading and says since when.
+- The highest 15 minutes is the highest average import over a clock quarter. Quarters with under 13 minutes of readings do not count, so it is not the meter's own peak demand figure.
+- Voltage, current and the split per tariff are recorded from version 1.9.0. The power per phase was already stored before that.
+- The failure log comes from the meter's raw telegram, which the app reads once an hour. The counts run since the meter was installed.
+- Version 1.9.0 adds columns to `readings.db` on its first start. Older versions cannot add readings to it afterwards, so back up the file first if you may want to go back.
 - Power is the net flow at the grid connection. Negative means export.
 - The weather comes from [Open-Meteo](https://open-meteo.com/). Only your coordinates, rounded to two decimals, are sent. Links between weather and daily gas or export need 7 full days of readings.
 - The version on the page is the newest entry in [CHANGELOG.md](CHANGELOG.md).

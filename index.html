@@ -74,8 +74,8 @@ th:first-child, td:first-child { text-align: left; }
   <p class="status" id="status" role="status">Connecting…</p>
   <section class="now" aria-label="Current readings">
     <div class="card"><div class="label" id="power-label">Power now</div><div class="hero" id="power">–</div><div class="sub" id="phases"></div><div class="sub" id="tariff"></div></div>
-    <div class="card"><div class="label">Imported in total</div><div class="value" id="import">–</div><div class="sub" id="import-eur"></div><div class="today" id="import-today" hidden><span class="label"></span><b></b><span class="sub"></span></div></div>
-    <div class="card"><div class="label">Exported in total</div><div class="value" id="export">–</div><div class="sub" id="export-eur"></div><div class="today" id="export-today" hidden><span class="label"></span><b></b><span class="sub"></span></div></div>
+    <div class="card"><div class="label">Imported in total</div><div class="value" id="import">–</div><div class="sub" id="import-eur"></div><div class="sub" id="import-split"></div><div class="today" id="import-today" hidden><span class="label"></span><b></b><span class="sub"></span></div></div>
+    <div class="card"><div class="label">Exported in total</div><div class="value" id="export">–</div><div class="sub" id="export-eur"></div><div class="sub" id="export-split"></div><div class="today" id="export-today" hidden><span class="label"></span><b></b><span class="sub"></span></div></div>
     <div class="card"><div class="label">Gas in total</div><div class="value" id="gas">–</div><div class="sub" id="gas-eur"></div><div class="today" id="gas-today" hidden><span class="label"></span><b></b><span class="sub"></span></div></div>
   </section>
   <p class="status" id="prices" style="margin:8px 0 0"></p>
@@ -97,6 +97,14 @@ th:first-child, td:first-child { text-align: left; }
     <div class="card"><div class="head"><h2>Net power, W (below zero is export)</h2><div class="legend" id="l-power"></div></div><div class="plot" id="p-power"></div></div>
     <div class="card"><div class="head"><h2 id="h-energy">Electricity, kWh</h2><div class="legend"><span><i style="background:var(--s1)"></i>Import</span><span><i style="background:var(--s2)"></i>Export (drawn below zero)</span><span class="paler" hidden>Paler: earlier periods</span></div></div><div class="plot" id="p-energy"></div></div>
     <div class="card"><div class="head"><h2 id="h-gas">Gas, m³</h2><div class="legend"><span class="paler" hidden>Paler: earlier periods</span></div></div><div class="plot" id="p-gas"></div></div>
+    <div class="card"><div class="head"><h2>Power per phase, W (below zero is export)</h2><div class="legend phases"></div></div><div class="plot" id="p-phases"></div></div>
+    <div class="card"><div class="head"><h2>Voltage per phase, V</h2><div class="legend phases"></div></div><div class="plot" id="p-volts"></div><div class="sub" id="volts-note"></div></div>
+    <div class="card"><div class="head"><h2>Current per phase, A</h2><div class="legend phases"></div></div><div class="plot" id="p-amps"></div></div>
+  </section>
+  <section class="card" id="quality" hidden style="margin-top:12px">
+    <h2>Power quality, since the meter was installed</h2>
+    <p class="sub" id="q-counts"></p>
+    <div id="q-log"></div>
   </section>
   <p class="status" id="version" style="margin:20px 0 0" hidden><span></span> · <a href="/changelog" style="color:inherit">Changelog</a></p>
 </main>
@@ -111,6 +119,14 @@ let compare = 0, prices = null, unitChoice = "use";
 // Small amounts need a third decimal to say anything.
 const euroFine = v => v == null ? "–" : (v < 0 ? "−" : "") + "€" + fmt(Math.abs(v), Math.abs(v) < 1 ? 3 : 2);
 const euro = v => v == null ? "–" : (v < 0 ? "−" : "") + "€" + fmt(Math.abs(v), 2);
+// Euros for usage with keys such as import, import_t1 and import_t2. Rates per
+// tariff apply when prices.json has both and the split was recorded.
+const cost = (o, key) => {
+  if (!prices || !o || o[key] == null) return null;
+  const [r1, r2] = [prices[`${key}_t1_per_kwh`], prices[`${key}_t2_per_kwh`]], [u1, u2] = [o[`${key}_t1`], o[`${key}_t2`]];
+  return r1 != null && r2 != null && u1 != null && u2 != null ? u1 * r1 + u2 * r2 : o[key] * prices[RATE[key]];
+};
+const PHASE_COLORS = ["var(--s1)", "var(--s2)", "var(--s3)"];
 const RATE = { import: "import_per_kwh", export: "export_per_kwh", gas: "gas_per_m3" };
 // Opacity of the periods 1, 2 and 3 back.
 const FADE = [.5, .32, .2];
@@ -245,9 +261,13 @@ function drawPower() {
       svg("line", { x1: X, x2: X, y1: c.T, y2: c.H - c.B, stroke: "var(--axis)" }, g);
       svg("circle", { cx: X, cy: c.y(p.avg), r: 4, fill: "var(--s1)", stroke: "var(--surface)", "stroke-width": 2 }, g);
       // Power as a running cost: what one hour at this level costs or earns.
-      const hourly = v => prices ? ` · ${euroFine(v / 1000 * prices[v < 0 ? RATE.export : RATE.import])} per hour` : "";
-      const rows = [["var(--s1)", `${fmt(p.avg)} W${hourly(p.avg)}`, previous.length ? back(0) : step > 10 ? "average" : "net power"]];
-      previous.forEach((_, k) => { const q = match(p, k); rows.push(["var(--ink)", q ? `${fmt(q.avg)} W${hourly(q.avg)}` : "No reading", back(k + 1), FADE[k]]); });
+      const hourly = q => {
+        if (!prices) return "";
+        const kind = q.avg < 0 ? "export" : "import", own = q.t_min === q.t_max ? prices[`${kind}_t${q.t_min}_per_kwh`] : null;
+        return ` · ${euroFine(q.avg / 1000 * (own ?? prices[RATE[kind]]))} per hour`;
+      };
+      const rows = [["var(--s1)", `${fmt(p.avg)} W${hourly(p)}`, previous.length ? back(0) : step > 10 ? "average" : "net power"]];
+      previous.forEach((_, k) => { const q = match(p, k); rows.push(["var(--ink)", q ? `${fmt(q.avg)} W${hourly(q)}` : "No reading", back(k + 1), FADE[k]]); });
       showTip(px, py, time(p.t), rows, step > 10 && !previous.length ? `Between ${fmt(p.min)} and ${fmt(p.max)} W` : null);
     }, ["Time", "Average W", "Lowest W", "Highest W", ...previous.map((_, k) => `${back(k + 1)}, W`)],
     power.slice(-500).reverse().map(p => [time(p.t), fmt(p.avg), fmt(p.min), fmt(p.max), ...previous.map((_, k) => fmt(match(p, k)?.avg))]));
@@ -275,7 +295,7 @@ function drawTotals() {
   const box = $("p-totals");
   box.replaceChildren();
   const table = html("table", html("div", box, null, "scroll-x")), head = html("tr", html("thead", table)), body = html("tbody", table);
-  ["Period", "Import kWh", "Export kWh", "Gas m³", ...(prices ? ["Net cost"] : [])].forEach(c => html("th", head, c));
+  ["Period", "Import kWh", "Export kWh", "Gas m³", ...(prices ? ["Net cost"] : []), "Highest 15 min"].forEach(c => html("th", head, c));
   const stamp = t => new Date(t * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   let partial = false;
   [history, ...previous].forEach((h, n) => {
@@ -286,7 +306,7 @@ function drawTotals() {
     for (const key of ["import", "export", "gas"]) {
       const v = h.totals[key], now = history.totals[key];
       const td = html("td", tr, v == null ? "No data" : fmt(v, 2));
-      if (prices && v != null) html("small", td, euro(v * prices[RATE[key]]));
+      if (prices && v != null) html("small", td, euro(cost(h.totals, key)));
       // How the current period differs from this one.
       if (n && v > 0 && now != null && h.complete && history.complete) {
         const change = Math.round((now - v) / v * 100);
@@ -295,9 +315,11 @@ function drawTotals() {
     }
     if (prices) {
       // A meter without gas has no gas total; the rest still counts.
-      const net = some ? ["import", "export", "gas"].reduce((sum, k) => sum + (h.totals[k] || 0) * prices[RATE[k]] * (k === "export" ? -1 : 1), 0) : null;
+      const net = some ? ["import", "export", "gas"].reduce((sum, k) => sum + (cost(h.totals, k) || 0) * (k === "export" ? -1 : 1), 0) : null;
       html("td", tr, net == null ? "No data" : euro(net));
     }
+    const top = html("td", tr, h.peak ? `${fmt(h.peak.w)} W` : "No data");
+    if (h.peak) html("small", top, stamp(h.peak.t));
   });
   html("div", box, (prices ? "Net cost is import plus gas, minus export. " : "") + (previous.length ? "Earlier periods stop at the same point as this one, so the totals cover equal time." : "") + (partial ? " * Readings are missing at the start or end, so this total is not exact and no percentage is shown." : ""), "sub");
 }
@@ -306,8 +328,8 @@ function drawBars(id, name, series, unit) {
   const periods = [history, ...(history.previous || [])], many = periods.length > 1;
   const data = history.usage, n = data.length;
   const inEuro = unitChoice === "euro" && !!prices;
-  const value = (b, s) => b[s.key] == null ? null : inEuro ? b[s.key] * prices[RATE[s.key]] : b[s.key];
-  const both = (b, s) => `${fmt(b[s.key], 3)} ${unit}${prices ? ` · ${euroFine(b[s.key] * prices[RATE[s.key]])}` : ""}`;
+  const value = (b, s) => b[s.key] == null ? null : inEuro ? cost(b, s.key) : b[s.key];
+  const both = (b, s) => `${fmt(b[s.key], 3)} ${unit}${prices ? ` · ${euroFine(cost(b, s.key))}` : ""}`;
   if (!periods.some(h => h.usage.some(b => series.some(s => value(b, s) != null)))) return empty(id, "Waiting for a second reading in this period.");
   const all = periods.flatMap(h => h.usage.flatMap(b => series.map(s => (value(b, s) || 0) * s.sign)));
   const gapNote = "Includes usage from while the app was not running";
@@ -338,6 +360,66 @@ function drawBars(id, name, series, unit) {
     svg("path", { d: `M${x},${y0}V${y1 + d * r}Q${x},${y1} ${x + r},${y1}H${x + w - r}Q${x + w},${y1} ${x + w},${y1 + d * r}V${y0}Z`, fill: s.color, opacity: k ? FADE[k - 1] : 1 }, c.marks);
   })));
 }
+// One line per phase, for this period only.
+function drawPhases(id, name, keys, unit, digits, fromZero) {
+  const { start, end, step } = history;
+  const power = history.power.filter(p => keys.some(k => p[k] != null));
+  if (!power.length) return empty(id, "No readings in this period yet. Recording starts with version 1.9.0.");
+  const f = p => Math.max(0, Math.min(1, (p.t + step / 2 - start) / (end - start)));
+  const all = power.flatMap(p => keys.map(k => p[k]).filter(v => v != null));
+  const used = keys.map((k, i) => [k, i]).filter(([k]) => power.some(p => p[k] != null));
+  let c;
+  c = frame(id, name, fromZero ? Math.min(0, ...all) : Math.min(...all), fromZero ? Math.max(0, ...all) : Math.max(...all),
+    history.usage.map(b => [(b.t - start) / (end - start), time(b.t, true)]), i => f(power[i]), power.length, (i, g, px, py) => {
+      const p = power[i], X = c.x(f(p));
+      svg("line", { x1: X, x2: X, y1: c.T, y2: c.H - c.B, stroke: "var(--axis)" }, g);
+      for (const [k, n] of used) if (p[k] != null) svg("circle", { cx: X, cy: c.y(p[k]), r: 4, fill: PHASE_COLORS[n], stroke: "var(--surface)", "stroke-width": 2 }, g);
+      showTip(px, py, time(p.t), used.map(([k, n]) => [PHASE_COLORS[n], p[k] == null ? "No reading" : `${fmt(p[k], digits)} ${unit}`, `L${n + 1}`]));
+    }, ["Time", ...used.map(([, n]) => `L${n + 1} ${unit}`)],
+    power.slice(-500).reverse().map(p => [time(p.t), ...used.map(([k]) => fmt(p[k], digits))]));
+  for (const [k, n] of used) {
+    let d = "", last = null;
+    for (const p of power) {
+      if (p[k] == null) { last = null; continue; }
+      d += `${last && p.t - last.t <= Math.max(step * 2, 45) ? "L" : "M"}${c.x(f(p)).toFixed(1)},${c.y(p[k]).toFixed(1)}`;
+      last = p;
+    }
+    svg("path", { d, fill: "none", stroke: PHASE_COLORS[n], "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, c.marks);
+  }
+}
+function drawAllPhases() {
+  document.querySelectorAll(".legend.phases").forEach(el => {
+    el.replaceChildren();
+    PHASE_COLORS.forEach((color, n) => {
+      const item = html("span", el), key = html("i", item);
+      key.style.cssText = `height:2px;vertical-align:middle;background:${color}`;
+      item.append(`L${n + 1}`);
+    });
+  });
+  drawPhases("p-phases", "Power per phase in watts", ["l1_w", "l2_w", "l3_w"], "W", 0, true);
+  drawPhases("p-volts", "Voltage per phase in volts", ["v1", "v2", "v3"], "V", 1, false);
+  drawPhases("p-amps", "Current per phase in amperes", ["a1", "a2", "a3"], "A", 2, true);
+  const volts = history.power.flatMap(p => [p.v1, p.v2, p.v3]).filter(v => v != null);
+  const low = Math.min(...volts), high = Math.max(...volts);
+  $("volts-note").textContent = !volts.length ? "" :
+    (low < 207 || high > 253 ? "⚠ Outside" : "Within") + ` the normal range of 207 to 253 V: between ${fmt(low, 1)} and ${fmt(high, 1)} V in this period, averaged per point. The axis does not start at zero.`;
+}
+function showQuality(r, log) {
+  $("quality").hidden = !r || r.failures == null;
+  if ($("quality").hidden) return;
+  const three = key => [1, 2, 3].map(n => r[key + n]).filter(v => v != null).map((v, i) => `L${i + 1} ${fmt(v)}`).join(", ");
+  $("q-counts").textContent = `Power failures: ${fmt(r.failures)}, of which ${fmt(r.long_failures)} long. Voltage dips: ${three("sags")}. Voltage peaks: ${three("swells")}.`;
+  const box = $("q-log");
+  box.replaceChildren();
+  if (!log || !log.length) return;
+  const table = html("table", box), head = html("tr", html("thead", table)), body = html("tbody", table);
+  ["Long failure, power back on", "Duration"].forEach(c => html("th", head, c));
+  for (const item of log) {
+    const tr = html("tr", body), minutes = Math.round(item.seconds / 60);
+    html("td", tr, new Date(item.end * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }));
+    html("td", tr, `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} min`);
+  }
+}
 function draw() {
   if (!history) return;
   $("tip").hidden = true;
@@ -351,6 +433,7 @@ function draw() {
     { key: "import", name: "Import", sign: 1, color: "var(--s1)" },
     { key: "export", name: "Export", sign: -1, color: "var(--s2)" }], "kWh");
   drawBars("p-gas", "Gas used", [{ key: "gas", name: "Gas", sign: 1, color: "var(--s3)" }], "m³");
+  drawAllPhases();
 }
 async function loadHistory() {
   const mine = ++request;
@@ -367,14 +450,17 @@ async function loadHistory() {
 }
 async function loadLatest() {
   try {
-    const { reading: r, error, interval, version, prices: p, today } = await (await fetch("/api/latest")).json();
+    const { reading: r, error, interval, version, prices: p, today, failure_log } = await (await fetch("/api/latest")).json();
     const before = JSON.stringify(prices);
     prices = p && !p.error ? p : null;
     $("prices").textContent = !p ? "" : p.error ? `⚠ ${p.error}` :
-      `Euro amounts use €${fmt(p.import_per_kwh, 3)} per kWh imported, €${fmt(p.export_per_kwh, 3)} per kWh exported and €${fmt(p.gas_per_m3, 3)} per m³ gas${p.note ? ` (${p.note})` : ""}. Change them in ~/.p1reader/prices.json. Fixed costs are not included.`;
+      `Euro amounts use €${fmt(p.import_per_kwh, 3)} per kWh imported, €${fmt(p.export_per_kwh, 3)} per kWh exported and €${fmt(p.gas_per_m3, 3)} per m³ gas${p.import_t1_per_kwh != null || p.export_t1_per_kwh != null ? ", with separate rates per tariff where known" : ""}${p.note ? ` (${p.note})` : ""}. Change them in ~/.p1reader/prices.json. Fixed costs are not included.`;
     for (const key of ["import", "export", "gas"]) {
       const v = r && r[`${key}_${key === "gas" ? "m3" : "kwh"}`];
-      $(`${key}-eur`).textContent = prices && v != null ? `${euro(v * prices[RATE[key]])} at this price` : "";
+      const meter = r && { [key]: v, [`${key}_t1`]: r[`${key}_t1_kwh`], [`${key}_t2`]: r[`${key}_t2_kwh`] };
+      const split = $(`${key}-split`);
+      if (split) split.textContent = meter && meter[`${key}_t1`] != null ? `T1 ${fmt(meter[`${key}_t1`], 1)} · T2 ${fmt(meter[`${key}_t2`], 1)} kWh` : "";
+      $(`${key}-eur`).textContent = prices && v != null ? `${euro(cost(meter, key))} at this price` : "";
     }
     for (const key of ["import", "export", "gas"]) {
       const box = $(`${key}-today`), v = today && today[key], amount = `${fmt(v, 3)} ${key === "gas" ? "m³" : "kWh"}`;
@@ -382,10 +468,11 @@ async function loadLatest() {
       if (v == null) continue;
       const [label, main, rest] = box.children;
       label.textContent = today.whole ? "Today" : `Today since ${new Date(today.since * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
-      main.textContent = prices ? euro(v * prices[RATE[key]]) : amount;
+      main.textContent = prices ? euro(cost(today, key)) : amount;
       rest.textContent = prices ? amount : "";
     }
     if (JSON.stringify(prices) !== before) draw();
+    showQuality(r, failure_log);
     $("version").hidden = !version;
     $("version").firstElementChild.textContent = `Version ${version}`;
     if (r) {

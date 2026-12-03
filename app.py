@@ -16,7 +16,7 @@ import sqlite3
 import threading
 import time
 import urllib.request
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -37,7 +37,29 @@ FIELDS = {
     "export_kwh": "total_power_export_kwh",
     "gas_m3": "total_gas_m3",
     "tariff": "active_tariff",
+    # Added in 1.9.0. Older databases get these columns on the next start.
+    "import_t1_kwh": "total_power_import_t1_kwh",
+    "import_t2_kwh": "total_power_import_t2_kwh",
+    "export_t1_kwh": "total_power_export_t1_kwh",
+    "export_t2_kwh": "total_power_export_t2_kwh",
+    "v1": "active_voltage_l1_v",
+    "v2": "active_voltage_l2_v",
+    "v3": "active_voltage_l3_v",
+    "a1": "active_current_l1_a",
+    "a2": "active_current_l2_a",
+    "a3": "active_current_l3_a",
+    "sags1": "voltage_sag_l1_count",
+    "sags2": "voltage_sag_l2_count",
+    "sags3": "voltage_sag_l3_count",
+    "swells1": "voltage_swell_l1_count",
+    "swells2": "voltage_swell_l2_count",
+    "swells3": "voltage_swell_l3_count",
+    "failures": "any_power_fail_count",
+    "long_failures": "long_power_fail_count",
 }
+
+# Averaged per point for the graphs per phase.
+PHASES = ("l1_w", "l2_w", "l3_w", "v1", "v2", "v3", "a1", "a2", "a3")
 
 # range -> width in seconds of one averaged point in the power graph
 POWER_STEP = {"1h": 10, "24h": 300, "7d": 1800, "30d": 7200}
@@ -91,6 +113,11 @@ def read_prices():
             path = HERE / "prices.example.json"
         data = json.loads(path.read_text(encoding="utf-8"))
         prices = {key: float(data[key]) for key in ("import_per_kwh", "export_per_kwh", "gas_per_m3")}
+        # Optional: separate rates for tariff 1 and 2. They only count in pairs.
+        for kind in ("import", "export"):
+            pair = [f"{kind}_t1_per_kwh", f"{kind}_t2_per_kwh"]
+            if all(data.get(key) is not None for key in pair):
+                prices.update({key: float(data[key]) for key in pair})
         return {**prices, "note": str(data.get("note", "")), "error": None}
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         return {"error": f"prices.json could not be used: {exc!r}"}
@@ -124,6 +151,10 @@ class Store:
             db.execute("PRAGMA journal_mode=WAL")
             columns = ", ".join(f"{c} REAL" for c in FIELDS)
             db.execute(f"CREATE TABLE IF NOT EXISTS readings (ts INTEGER PRIMARY KEY, {columns})")
+            present = {row["name"] for row in db.execute("PRAGMA table_info(readings)")}
+            for column in FIELDS:
+                if column not in present:
+                    db.execute(f"ALTER TABLE readings ADD COLUMN {column} REAL")
         db.close()
 
     def connect(self):
@@ -137,7 +168,8 @@ class Store:
         db = self.connect()
         try:
             with db:
-                db.execute(f"INSERT OR REPLACE INTO readings VALUES ({marks})", [ts, *values])
+                db.execute(f"INSERT OR REPLACE INTO readings (ts, {', '.join(FIELDS)}) VALUES ({marks})",
+                           [ts, *values])
         finally:
             db.close()
 
@@ -152,17 +184,27 @@ class Store:
     def history(self, range_name, now, max_gap):
         edges = bucket_edges(range_name, now)
         step = POWER_STEP[range_name]
+        phases = ", ".join(f"AVG({c}) AS {c}" for c in PHASES)
         db = self.connect()
         try:
             power = [
                 dict(r)
                 for r in db.execute(
                     "SELECT (ts / ?) * ? AS t, AVG(power_w) AS avg, MIN(power_w) AS min, "
-                    "MAX(power_w) AS max FROM readings WHERE ts >= ? AND ts <= ? AND power_w IS NOT NULL "
+                    "MAX(power_w) AS max, MIN(tariff) AS t_min, MAX(tariff) AS t_max, "
+                    f"{phases} FROM readings WHERE ts >= ? AND ts <= ? AND power_w IS NOT NULL "
                     "GROUP BY ts / ? ORDER BY t",
                     (step, step, edges[0], now, step),
                 )
             ]
+            peak = db.execute(
+                # Highest average import over a clock quarter, from the counter.
+                # Quarters with less than 13 minutes of readings do not count.
+                "SELECT ts / 900 * 900 AS t, (MAX(import_kwh) - MIN(import_kwh)) * 3600000.0 "
+                "/ (MAX(ts) - MIN(ts)) AS w FROM readings WHERE ts >= ? AND ts <= ? "
+                "GROUP BY ts / 900 HAVING MAX(ts) - MIN(ts) >= 780 AND w IS NOT NULL "
+                "ORDER BY w DESC LIMIT 1", (edges[0], now),
+            ).fetchone()
             first = db.execute("SELECT * FROM readings ORDER BY ts LIMIT 1").fetchone()
             at_edge = [
                 db.execute(
@@ -176,25 +218,19 @@ class Store:
         usage = []
         for i, (start, end) in enumerate(zip(edges, edges[1:])):
             before, after = at_edge[i] or first, at_edge[i + 1]
-            item = {"t": start, "end": end, "import": None, "export": None, "gas": None, "gap": False}
+            item = {"t": start, "end": end, "gap": False, **dict.fromkeys(COUNTERS)}
             # Only fill a bucket that has readings of its own.
             if after and after["ts"] > start and after["ts"] > before["ts"]:
-                item["import"] = difference(before, after, "import_kwh")
-                item["export"] = difference(before, after, "export_kwh")
-                item["gas"] = difference(before, after, "gas_m3")
+                item.update(used(before, after))
                 # The counters kept running while the app was off, so this
                 # bucket also holds usage from before it started.
                 item["gap"] = start - before["ts"] > max_gap
             usage.append(item)
 
         before, after = at_edge[0] or first, at_edge[-1]
-        totals = {"import": None, "export": None, "gas": None}
+        totals = dict.fromkeys(COUNTERS)
         if after and after["ts"] > edges[0] and after["ts"] > before["ts"]:
-            totals = {
-                "import": difference(before, after, "import_kwh"),
-                "export": difference(before, after, "export_kwh"),
-                "gas": difference(before, after, "gas_m3"),
-            }
+            totals = used(before, after)
         # The counters catch up after a break, so a total is exact as long as
         # there is a reading close to both ends of the period.
         complete = bool(
@@ -203,8 +239,8 @@ class Store:
             and now - after["ts"] <= max_gap
         )
         return {"start": edges[0], "end": now, "step": step, "power": power,
-                "usage": usage, "totals": totals, "complete": complete}
-
+                "usage": usage, "totals": totals, "complete": complete,
+                "peak": dict(peak) if peak else None}
 
     def today(self, now, max_gap):
         """Usage since midnight, or since the first reading after it."""
@@ -222,9 +258,7 @@ class Store:
         if not start or last["ts"] < midnight:
             return None
         return {
-            "import": difference(start, last, "import_kwh"),
-            "export": difference(start, last, "export_kwh"),
-            "gas": difference(start, last, "gas_m3"),
+            **used(start, last),
             "since": midnight if whole else start["ts"],
             "whole": whole,
         }
@@ -245,6 +279,29 @@ class Store:
                     "export": difference(before, after, "export_kwh"),
                 }
         return days
+
+
+# name in the API -> stored counter
+COUNTERS = {
+    "import": "import_kwh", "import_t1": "import_t1_kwh", "import_t2": "import_t2_kwh",
+    "export": "export_kwh", "export_t1": "export_t1_kwh", "export_t2": "export_t2_kwh",
+    "gas": "gas_m3",
+}
+
+
+def used(before, after):
+    return {name: difference(before, after, column) for name, column in COUNTERS.items()}
+
+
+def failure_log(telegram):
+    """Long power failures from the raw telegram: when the power came back, and for how long it was off."""
+    line = re.search(r"^1-0:99\.97\.0(.*)$", telegram, re.M)
+    log = []
+    for stamp, season, seconds in re.findall(r"\((\d{12})([SW])\)\((\d+)\*s\)", line.group(1) if line else ""):
+        zone = timezone(timedelta(hours=2 if season == "S" else 1))
+        end = datetime.strptime(stamp, "%y%m%d%H%M%S").replace(tzinfo=zone)
+        log.append({"end": int(end.timestamp()), "seconds": int(seconds)})
+    return sorted(log, key=lambda item: -item["end"])
 
 
 def difference(before, after, column):
@@ -280,6 +337,19 @@ class Poller(threading.Thread):
         super().__init__(daemon=True)
         self.url, self.interval, self.store = url, interval, store
         self.error = None
+        self.failures = []
+        self.next_telegram = 0
+
+    def read_telegram(self):
+        """The failure log is only in the raw telegram. It rarely changes, so read it hourly."""
+        if time.monotonic() < self.next_telegram:
+            return
+        try:
+            with urllib.request.urlopen(self.url.replace("/data", "/telegram"), timeout=10) as response:
+                self.failures = failure_log(response.read().decode("ascii", "replace"))
+            self.next_telegram = time.monotonic() + 3600
+        except Exception:  # never let this stop the readings
+            self.next_telegram = time.monotonic() + 300
 
     def run(self):
         while True:
@@ -291,6 +361,7 @@ class Poller(threading.Thread):
                 if self.error:
                     print("Meter is reachable again", flush=True)
                 self.error = None
+                self.read_telegram()
             except Exception as exc:  # keep polling whatever goes wrong
                 if not self.error:
                     print(f"Could not read the meter: {exc}", flush=True)
@@ -322,6 +393,7 @@ def make_handler(store, poller, weather):
                 self.reply_json({
                     "reading": store.latest(),
                     "today": store.today(int(time.time()), max(120, poller.interval * 4)),
+                    "failure_log": poller.failures,
                     "error": poller.error,
                     "interval": poller.interval,
                     "version": VERSION,

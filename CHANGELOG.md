@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.9.0 - 2026-12-03
+
+- Graphs of power, voltage and current per phase.
+- Import and export per tariff, with optional prices per tariff in `prices.json`.
+- Highest 15 minutes of import in the totals, worked out from the readings.
+- Power quality: failures, the log of long failures, voltage dips and voltage peaks.
+- Existing readings are kept. Version 1.8.0 and older cannot add readings to the updated database.
+
 ## 1.8.0 - 2026-12-03
 
 - The app can run in Docker, with a `Dockerfile` and `compose.yaml`.
