@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.14.0 - 2026-12-04
+
+- Reads a HomeKit thermostat, such as the Honeywell T6, directly over your home network: indoor temperature, setpoint and whether it is heating.
+- A "Thermostat" graph, and indoor temperature and heating hours in the heating insight.
+- The Docker image now includes the Python package `cryptography`, which HomeKit needs.
+
 ## 1.13.0 - 2026-12-03
 
 - Less scrolling: power, electricity and gas share one panel with buttons on top, and so do the three graphs per phase. Your choice is remembered.

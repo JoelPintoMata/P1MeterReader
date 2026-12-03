@@ -10,6 +10,7 @@ A small web dashboard for the [HomeWizard P1 meter](https://www.homewizard.com/p
 - a daily and weekly summary, alerts, and CSV download
 - power quality: failures, the log of long failures, voltage dips and voltage peaks
 - how well your home holds heat: gas use per degree below 18 °C
+- your thermostat's indoor temperature, setpoint and heating, read over HomeKit
 - the current weather, and how it relates to your gas use and export
 
 It is written in Python with the standard library only, so there is nothing to install besides Python 3.9 or newer. It is written for macOS, Windows and Linux, but has only been tested on macOS.
@@ -178,6 +179,27 @@ For each full day, the app takes the average outdoor temperature from Open-Meteo
 - After 14 days with enough variation in temperature, the app also tries to separate heating from hot water and cooking, and estimates how much more heat your home needs per degree. That estimate assumes 8.8 kWh of useful heat per m³ of gas.
 - Wind, sun, absence and the thermostat also move the number, so compare weeks and months, not single days.
 - Temperatures are kept from the first start with a `location`, plus roughly the two months before that. If you change `location`, the app starts a new series.
+
+## Thermostat
+
+The app can read a HomeKit thermostat, such as the Honeywell T6, directly over your home network. It reads the indoor temperature, the setpoint and whether the thermostat is heating, every minute. It only reads; it never changes settings.
+
+HomeKit allows one owner, so the thermostat cannot stay in Apple Home. The Resideo app keeps working.
+
+1. Remove the thermostat from Apple Home, if it is there.
+2. Find its name: on a Mac, `dns-sd -B _hap._tcp local` lists something like `Tstat-XXXXXX`.
+3. On the thermostat, reset HomeKit. On a T6 that is in the advanced menu, under RESET, HomeKit. It only resets HomeKit, not your other settings. The pairing window then stays open for a limited time.
+4. Start pairing. With Docker, first update the container (`docker compose up -d --build`), then run:
+
+   ```bash
+   docker compose exec -it -e HOMEKIT_FF=1 p1reader python thermostat.py pair Tstat-XXXXXX.local
+   ```
+
+   Without Docker, install the package first with `pip install cryptography`, then run `python3 thermostat.py pair Tstat-XXXXXX.local`.
+5. Type the 8 digits that the thermostat shows on its display. The code changes with every attempt, and the code on the sticker does not work.
+6. Restart the app (`docker compose restart`).
+
+The pairing is saved in `~/.p1reader/thermostat.json`, readable only by you. To undo it, run `python thermostat.py unpair` the same way.
 
 ## Alerts
 

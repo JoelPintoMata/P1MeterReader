@@ -107,6 +107,7 @@ th:first-child, td:first-child { text-align: left; }
   </section>
   <section class="card explain" id="heating" hidden style="margin-top:12px">
     <div class="head"><h2 data-help="heating">How well does your home hold heat?</h2><div class="legend" id="h-legend" hidden><span><i style="background:var(--s3);opacity:.45"></i>One day</span><span><i style="background:var(--ink);height:2px;vertical-align:middle"></i>Average over 7 days</span></div></div>
+    <p class="sub" id="h-now" hidden></p>
     <div id="h-text"></div>
     <div class="plot" id="p-heating"></div>
     <div id="h-months"></div>
@@ -140,9 +141,11 @@ th:first-child, td:first-child { text-align: left; }
         <button type="button" role="tab" id="tab-power" aria-controls="panel-power" data-tab="power">Power</button>
         <button type="button" role="tab" id="tab-electricity" aria-controls="panel-electricity" data-tab="electricity">Electricity</button>
         <button type="button" role="tab" id="tab-gas" aria-controls="panel-gas" data-tab="gas">Gas</button>
+        <button type="button" role="tab" id="tab-indoor" aria-controls="panel-indoor" data-tab="indoor" hidden>Thermostat</button>
       </div>
       <div role="tabpanel" id="panel-power" aria-labelledby="tab-power"><div class="head"><h2 data-help="net">Net power, W (below zero is export)</h2><div class="legend" id="l-power"></div></div><div class="plot" id="p-power"></div></div>
       <div role="tabpanel" id="panel-electricity" aria-labelledby="tab-electricity"><div class="head"><h2 id="h-energy" data-help="energy">Electricity, kWh</h2><div class="legend"><span><i style="background:var(--s1)"></i>Import</span><span><i style="background:var(--s2)"></i>Export (drawn below zero)</span><span class="paler" hidden>Paler: earlier periods</span></div></div><div class="plot" id="p-energy"></div></div>
+      <div role="tabpanel" id="panel-indoor" aria-labelledby="tab-indoor"><div class="head"><h2 data-help="indoor">Indoor temperature, °C</h2><div class="legend"><span><i style="background:var(--s1);height:2px;vertical-align:middle"></i>Measured</span><span><i style="background:var(--ink2);height:2px;vertical-align:middle"></i>Set to</span><span><i style="background:var(--s2);opacity:.3"></i>Heating on</span></div></div><div class="plot" id="p-indoor"></div></div>
       <div role="tabpanel" id="panel-gas" aria-labelledby="tab-gas"><div class="head"><h2 id="h-gas" data-help="gasbars">Gas, m³</h2><div class="legend"><span class="paler" hidden>Paler: earlier periods</span></div></div><div class="plot" id="p-gas"></div></div>
     </div>
     <div class="card" data-tabs="phases">
@@ -262,6 +265,7 @@ function showTip(x, y, when, rows, note) {
 const HELP = {
   power: ["Power now", "What your home takes from the grid at this moment, or delivers to it when it says \u201cExporting\u201d. With solar panels, your real consumption is higher than this, because the meter does not see what your panels supply directly."],
   phases: ["Phases L1, L2 and L3", "Electricity enters your home over three separate lines. Each group in your fuse box is on one of them, so it is normal that they differ. The bill uses the sum. There is a longer explanation below the graphs per phase."],
+  indoor: ["Thermostat", "The room temperature your thermostat measures, what it is set to, and when it asked the boiler for heat. Read directly from the thermostat over your home network every minute."],
   heating: ["Gas per degree below 18 °C", "Gas used on full days, divided by how many degrees the average outdoor temperature was below 18 °C. A lower number means less gas for the same cold. Days that average above 15 °C are left out of the bars, because the number says little then."],
   summary: ["Daily and weekly summary", "Full days only, from midnight to midnight, so today is not included. An asterisk means that readings are missing at the start or end."],
   csv: ["Download", "CSV files for Excel or Numbers, for the time range you selected. Totals has one line per bar in the graphs, with euro estimates. All readings has every stored reading and can be large for 30 days."],
@@ -506,6 +510,43 @@ function drawBars(id, name, series, unit) {
     svg("path", { d: `M${x},${y0}V${y1 + d * r}Q${x},${y1} ${x + r},${y1}H${x + w - r}Q${x + w},${y1} ${x + w},${y1 + d * r}V${y0}Z`, fill: s.color, opacity: k ? FADE[k - 1] : 1 }, c.marks);
   })));
 }
+function drawIndoor() {
+  const points = history.thermostat || [], { start, end, step } = history;
+  if (!points.length) return empty("p-indoor", "No thermostat readings in this period yet.");
+  const s2 = Math.max(60, step), f = p => Math.max(0, Math.min(1, (p.t + s2 / 2 - start) / (end - start)));
+  const values = points.flatMap(p => [p.temp, p.target]).filter(v => v != null);
+  let c;
+  c = frame("p-indoor", "Indoor temperature in degrees Celsius", Math.floor(Math.min(...values) - 1), Math.ceil(Math.max(...values) + 1),
+    history.usage.map(b => [(b.t - start) / (end - start), time(b.t, true)]), i => f(points[i]), points.length, (i, g, px, py) => {
+      const p = points[i], X = c.x(f(p));
+      svg("line", { x1: X, x2: X, y1: c.T, y2: c.H - c.B, stroke: "var(--axis)" }, g);
+      showTip(px, py, time(p.t), [["var(--s1)", `${fmt(p.temp, 1)} °C`, "measured"], ["var(--ink2)", `${fmt(p.target, 1)} °C`, "set to"],
+        ["var(--s2)", p.heating == null ? "–" : `${fmt(p.heating * 100)}% of the time`, "heating on", .5]]);
+    }, ["Time", "Measured °C", "Set to °C", "Heating on"],
+    points.slice(-500).reverse().map(p => [time(p.t), fmt(p.temp, 1), fmt(p.target, 1), p.heating == null ? "–" : `${fmt(p.heating * 100)}%`]));
+  const w = (c.W - c.L - c.R) * s2 / (end - start);
+  for (const p of points) if (p.heating > 0) svg("rect", { x: c.x(f(p)) - w / 2, y: c.T, width: Math.max(1, w), height: c.H - c.T - c.B, fill: "var(--s2)", opacity: .14 * p.heating }, c.marks);
+  for (const [key, color] of [["target", "var(--ink2)"], ["temp", "var(--s1)"]]) {
+    let d = "", last = null;
+    for (const p of points) {
+      if (p[key] == null) { last = null; continue; }
+      d += last && p.t - last.t <= s2 * 2.5 ? `L${c.x(f(p)).toFixed(1)},${c.y(p[key]).toFixed(1)}` : `M${c.x(f(p)).toFixed(1)},${c.y(p[key]).toFixed(1)}h0`;
+      last = p;
+    }
+    svg("path", { d, fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, c.marks);
+  }
+}
+function showThermostat(t) {
+  $("tab-indoor").hidden = !t;
+  // A choice remembered from before the thermostat was removed.
+  if (!t && $("tab-indoor").getAttribute("aria-selected") === "true") { selectTab($("tab-indoor").closest("[data-tabs]"), "power"); draw(); }
+  const line = $("h-now");
+  line.hidden = !t;
+  if (!t) return;
+  const r = t.latest;
+  line.textContent = t.error && !r ? `⚠ Cannot read the thermostat: ${t.error}` : r ?
+    `Indoors now ${fmt(r.temp, 1)} °C, set to ${fmt(r.target, 1)} °C, ${r.heating ? "heating" : "not heating"}.` + (t.error ? " ⚠ The last reading failed." : "") : "Reading the thermostat…";
+}
 // One line per phase, for this period only.
 function drawPhases(id, name, keys, unit, digits, fromZero) {
   const { start, end, step } = history;
@@ -596,6 +637,8 @@ function drawHeating(h) {
       ? "That is about the same: differences under 10% are usually wind, sun or habits."
       : change < 0 ? `That is ${-change}% less gas for the same cold.` : `That is ${change}% more gas for the same cold. Wind, a higher thermostat, or an open window or vent can explain it.`));
   }
+  if (h.indoor7) html("p", box, `Your thermostat measured ${fmt(h.indoor7.indoor, 1)} °C indoors on average. Measured against the real difference between indoors and outdoors, that is ${number(h.indoor7.value)} of gas per degree` +
+    (h.indoor7.hours != null ? `, with the heating on for ${fmt(h.indoor7.hours, 1)} hours a day.` : "."));
   if (h.fit) html("p", box, `Without hot water and cooking: about ${number(h.fit.slope)} per degree for heating, plus ${number(h.fit.base)} a day whatever the weather (over ${h.fit.days} days). Roughly, your home needs ${fmt(Math.round(h.fit.watts / 10) * 10)} W more heat for each degree it gets colder outside.`);
   $("h-legend").hidden = !enough;
   if (!enough) return;
@@ -608,9 +651,10 @@ function drawHeating(h) {
     const rows = [];
     if (d.value != null) rows.push(["var(--s3)", `${fmt(d.value, 2)} m³ per degree`, "this day", .45]);
     if (d.rolling != null) rows.push(["var(--ink)", `${fmt(d.rolling, 2)} m³ per degree`, "7-day average"]);
-    showTip(px, py, label(d), rows, d.gas == null ? "No full day of readings" : `${fmt(d.gas, 2)} m³ of gas at ${fmt(d.temp, 1)} °C` + (d.value == null ? ". Too mild for a number." : ""));
-  }, ["Day", "m³ per degree", "7-day average", "Gas m³", "Average °C"],
-  [...days].reverse().map(d => [label(d), fmt(d.value, 2), fmt(d.rolling, 2), fmt(d.gas, 2), fmt(d.temp, 1)]));
+    const indoors = d.indoor != null ? `. Indoors ${fmt(d.indoor, 1)} °C` + (d.hours != null ? `, heating on ${fmt(d.hours, 1)} h` : "") : "";
+    showTip(px, py, label(d), rows, d.gas == null ? "No full day of readings" : `${fmt(d.gas, 2)} m³ of gas at ${fmt(d.temp, 1)} °C outdoors${indoors}` + (d.value == null ? ". Too mild for a number." : ""));
+  }, ["Day", "m³ per degree", "7-day average", "Gas m³", "Outdoor °C", "Indoor °C", "Heating hours"],
+  [...days].reverse().map(d => [label(d), fmt(d.value, 2), fmt(d.rolling, 2), fmt(d.gas, 2), fmt(d.temp, 1), fmt(d.indoor, 1), fmt(d.hours, 1)]));
   const w = Math.min(24, (c.W - c.L - c.R) / n - 2);
   let path = "", open = false;
   days.forEach((d, i) => {
@@ -698,9 +742,9 @@ function setUpTabs() {
     for (const tab of group.querySelectorAll("[data-tab]")) {
       tab.addEventListener("click", () => choose(tab.dataset.tab));
       tab.addEventListener("keydown", e => {
-        const i = keys.indexOf(tab.dataset.tab), n = keys.length;
+        const shown = keys.filter(k => !$(`tab-${k}`).hidden), i = shown.indexOf(tab.dataset.tab), n = shown.length;
         const to = { ArrowRight: (i + 1) % n, ArrowLeft: (i + n - 1) % n, Home: 0, End: n - 1 }[e.key];
-        if (to != null) { e.preventDefault(); choose(keys[to], true); }
+        if (to != null) { e.preventDefault(); choose(shown[to], true); }
       });
     }
     let saved = null;
@@ -722,6 +766,7 @@ function draw() {
     { key: "export", name: "Export", sign: -1, color: "var(--s2)" }], "kWh");
   drawBars("p-gas", "Gas used", [{ key: "gas", name: "Gas", sign: 1, color: "var(--s3)" }], "m³");
   drawAllPhases();
+  if (history.thermostat) drawIndoor();
 }
 async function loadHistory() {
   const mine = ++request;
@@ -738,7 +783,7 @@ async function loadHistory() {
 }
 async function loadLatest() {
   try {
-    const { reading: r, error, interval, version, prices: p, today, failure_log, alerts } = await (await fetch("/api/latest")).json();
+    const { reading: r, error, interval, version, prices: p, today, failure_log, alerts, thermostat: therm } = await (await fetch("/api/latest")).json();
     const before = JSON.stringify(prices);
     prices = p && !p.error ? p : null;
     $("prices").textContent = !p ? "" : p.error ? `⚠ ${p.error}` :
@@ -762,6 +807,7 @@ async function loadLatest() {
     if (JSON.stringify(prices) !== before) { draw(); loadSummary(); }
     showQuality(r, failure_log);
     showAlerts(alerts);
+    showThermostat(therm);
     phaseNow(r);
     $("version").hidden = !version;
     $("version").firstElementChild.textContent = `Version ${version}`;

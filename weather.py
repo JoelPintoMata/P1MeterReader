@@ -65,7 +65,7 @@ MIN_HEATING_DAYS = 3
 USEFUL_KWH = 8.8  # heat from burning a cubic metre of Dutch natural gas, roughly
 
 
-def heating(usage, temperatures, today):
+def heating(usage, temperatures, today, indoor=None):
     """Gas per degree-day: gas divided by the degrees the day was below 18 °C.
 
     usage is date -> {"gas": m³} for full days, temperatures is date -> °C."""
@@ -73,6 +73,9 @@ def heating(usage, temperatures, today):
     for day, use in usage.items():
         if use["gas"] is not None and day in temperatures:
             known[day] = {"gas": use["gas"], "temp": temperatures[day], "degrees": max(0.0, BASE - temperatures[day])}
+            if indoor and day in indoor:
+                known[day]["indoor"] = indoor[day]["temp"]
+                known[day]["hours"] = indoor[day]["hours"]
 
     def ratio(days):
         days = [known[d] for d in days if d in known]
@@ -86,7 +89,16 @@ def heating(usage, temperatures, today):
         return [today - timedelta(days=n) for n in range(first, last + 1)]
 
     result = {"days_known": len(known), "days_needed": MIN_HEATING_DAYS, "days": [], "months": [], "fit": None,
-              "last7": ratio(back(1, 7)), "previous7": ratio(back(8, 14))}
+              "last7": ratio(back(1, 7)), "previous7": ratio(back(8, 14)), "indoor7": None}
+    # With a thermostat: the same, but with the real difference between indoors
+    # and outdoors instead of a fixed 18 °C.
+    measured = [known[d] for d in back(1, 7) if d in known and "indoor" in known[d]]
+    difference = sum(max(0.0, d["indoor"] - d["temp"]) for d in measured)
+    if len(measured) >= MIN_HEATING_DAYS and difference >= 3 * len(measured):
+        hours = [d["hours"] for d in measured if d.get("hours") is not None]
+        result["indoor7"] = {"value": sum(d["gas"] for d in measured) / difference, "days": len(measured),
+                             "indoor": sum(d["indoor"] for d in measured) / len(measured),
+                             "hours": sum(hours) / len(hours) if hours else None}
     recent = [d for d in back(1, 30) if d in known]
     if recent:
         day = min(recent)
@@ -97,6 +109,7 @@ def heating(usage, temperatures, today):
                 "date": day.isoformat(), "gas": item and item["gas"], "temp": item and item["temp"],
                 "value": item["gas"] / item["degrees"] if item and item["degrees"] >= 3 else None,
                 "rolling": rolling and rolling["value"],
+                "indoor": item and item.get("indoor"), "hours": item and item.get("hours"),
             })
             day += timedelta(days=1)
 

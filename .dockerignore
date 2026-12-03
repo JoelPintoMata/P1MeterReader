@@ -2,6 +2,7 @@
 !app.py
 !weather.py
 !alerts.py
+!thermostat.py
 !index.html
 !CHANGELOG.md
 !prices.example.json

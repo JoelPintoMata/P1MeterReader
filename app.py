@@ -25,6 +25,7 @@ from urllib.parse import parse_qs, urlparse
 
 import weather as weather_module
 from alerts import Alerts
+import thermostat as thermostat_module
 
 HERE = Path(__file__).resolve().parent
 # Your settings and readings live in your home folder, apart from the code.
@@ -159,6 +160,8 @@ class Store:
                 if column not in present:
                     db.execute(f"ALTER TABLE readings ADD COLUMN {column} REAL")
             db.execute("CREATE TABLE IF NOT EXISTS alerts (id INTEGER PRIMARY KEY, ts INTEGER, kind TEXT, text TEXT)")
+            db.execute("CREATE TABLE IF NOT EXISTS thermostat (ts INTEGER PRIMARY KEY, temp REAL, target REAL, "
+                       "heating REAL, mode REAL, humidity REAL)")
             db.execute("CREATE TABLE IF NOT EXISTS temperatures (place TEXT, day TEXT, temp REAL, PRIMARY KEY (place, day))")
         db.close()
 
@@ -195,6 +198,43 @@ class Store:
                     for r in db.execute("SELECT day, temp FROM temperatures WHERE place = ?", (place,))}
         finally:
             db.close()
+
+    def add_thermostat(self, ts, reading):
+        db = self.connect()
+        try:
+            with db:
+                db.execute("INSERT OR REPLACE INTO thermostat VALUES (?, ?, ?, ?, ?, ?)",
+                           (ts, *(reading.get(k) for k in ("temp", "target", "heating", "mode", "humidity"))))
+        finally:
+            db.close()
+
+    def thermostat_points(self, start, end, step):
+        db = self.connect()
+        try:
+            return [dict(r) for r in db.execute(
+                "SELECT ts / ? * ? AS t, AVG(temp) AS temp, AVG(target) AS target, AVG(heating) AS heating "
+                "FROM thermostat WHERE ts >= ? AND ts <= ? GROUP BY ts / ? ORDER BY t", (step, step, start, end, step))]
+        finally:
+            db.close()
+
+    def indoor_days(self, now, count=731):
+        """Per full day: average indoor temperature and hours of heating."""
+        midnight = datetime.fromtimestamp(now).replace(hour=0, minute=0, second=0, microsecond=0)
+        days, db = {}, self.connect()
+        try:
+            for n in range(count, 0, -1):
+                start = int((midnight - timedelta(days=n)).timestamp())
+                end = int((midnight - timedelta(days=n - 1)).timestamp())
+                row = db.execute("SELECT COUNT(*) AS c, AVG(temp) AS temp, AVG(heating) AS heating, "
+                                 "MIN(ts) AS first, MAX(ts) AS last FROM thermostat WHERE ts >= ? AND ts < ?",
+                                 (start, end)).fetchone()
+                # Only days that were followed nearly all day, so the hours are right.
+                if row["c"] and row["last"] - row["first"] >= (end - start) * 0.9 and row["temp"] is not None:
+                    days[datetime.fromtimestamp(start).date()] = {
+                        "temp": row["temp"], "hours": None if row["heating"] is None else row["heating"] * (end - start) / 3600}
+        finally:
+            db.close()
+        return days
 
     def add_alert(self, ts, kind, text):
         db = self.connect()
@@ -496,7 +536,7 @@ class Server(ThreadingHTTPServer):
         self.server_name, self.server_port = self.server_address[:2]
 
 
-def make_handler(store, poller, weather):
+def make_handler(store, poller, weather, thermostat):
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             url = urlparse(self.path)
@@ -510,6 +550,8 @@ def make_handler(store, poller, weather):
                     "reading": store.latest(),
                     "today": store.today(int(time.time()), max(120, poller.interval * 4)),
                     "failure_log": poller.failures,
+                    "thermostat": {"enabled": thermostat.enabled, "latest": thermostat.latest, "error": thermostat.error}
+                    if thermostat.enabled else None,
                     "alerts": {"active": list(poller.alerts.active.values()), "log": store.alerts(),
                                "high_w": poller.alerts.high_w, "offline_s": poller.alerts.offline_s,
                                "sends": bool(poller.alerts.url)},
@@ -538,8 +580,9 @@ def make_handler(store, poller, weather):
                 else:
                     now = int(time.time())
                     days = store.full_days(now, max(120, poller.interval * 4), 731)
+                    indoor = store.indoor_days(now) if thermostat.enabled else {}
                     self.reply_json({"enabled": True, **weather_module.heating(
-                        days, store.temperatures(weather.place), datetime.fromtimestamp(now).date())})
+                        days, store.temperatures(weather.place), datetime.fromtimestamp(now).date(), indoor)})
             elif url.path == "/api/summary":
                 self.reply_json(store.summary(int(time.time()), max(120, poller.interval * 4)))
             elif url.path == "/api/home-assistant":
@@ -560,6 +603,8 @@ def make_handler(store, poller, weather):
                     gap = max(120, poller.interval * 4)
                     now = int(time.time())
                     result = store.history(name, now, gap)
+                    if thermostat.enabled:
+                        result["thermostat"] = store.thermostat_points(result["start"], now, max(60, result["step"]))
                     # Earlier periods stop at the same point as the current one.
                     result["previous"] = [
                         store.history(name, earlier(name, now, n), gap)
@@ -656,7 +701,12 @@ def main():
     except (TypeError, ValueError, AttributeError) as exc:
         parser.error(f"the alerts in config.json are not valid: {exc}")
     poller = Poller(f"http://{args.meter}/api/v1/data", args.interval, store, alerts)
-    server.RequestHandlerClass = make_handler(store, poller, weather)
+    thermostat = thermostat_module.Thermostat(store)
+    server.RequestHandlerClass = make_handler(store, poller, weather, thermostat)
+    if thermostat.pairing and not thermostat_module.AVAILABLE:
+        print("The thermostat is paired, but the package 'cryptography' is missing: pip install cryptography", flush=True)
+    if thermostat.enabled:
+        thermostat.start()
     poller.start()
     if weather:
         weather.start()
