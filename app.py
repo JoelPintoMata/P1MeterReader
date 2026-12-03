@@ -6,7 +6,9 @@ Standard library only. Start with: python3 app.py (Windows: py app.py)
 IP address: --meter 192.168.x.x)
 """
 import argparse
+import csv
 import html
+import io
 import json
 import os
 import re
@@ -22,6 +24,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import weather as weather_module
+from alerts import Alerts
 
 HERE = Path(__file__).resolve().parent
 # Your settings and readings live in your home folder, apart from the code.
@@ -155,6 +158,7 @@ class Store:
             for column in FIELDS:
                 if column not in present:
                     db.execute(f"ALTER TABLE readings ADD COLUMN {column} REAL")
+            db.execute("CREATE TABLE IF NOT EXISTS alerts (id INTEGER PRIMARY KEY, ts INTEGER, kind TEXT, text TEXT)")
         db.close()
 
     def connect(self):
@@ -172,6 +176,53 @@ class Store:
                            [ts, *values])
         finally:
             db.close()
+
+    def add_alert(self, ts, kind, text):
+        db = self.connect()
+        try:
+            with db:
+                db.execute("INSERT INTO alerts (ts, kind, text) VALUES (?, ?, ?)", (ts, kind, text))
+        finally:
+            db.close()
+
+    def alerts(self, limit=20):
+        db = self.connect()
+        try:
+            return [dict(r) for r in db.execute("SELECT ts, kind, text FROM alerts ORDER BY id DESC LIMIT ?", (limit,))]
+        finally:
+            db.close()
+
+    def rows(self, start, end):
+        """Every stored reading in a period, one at a time, for the CSV export."""
+        db = self.connect()
+        try:
+            yield from db.execute("SELECT * FROM readings WHERE ts >= ? AND ts <= ? ORDER BY ts", (start, end))
+        finally:
+            db.close()
+
+    def period(self, start, end, max_gap):
+        """Totals between two moments, and whether readings reach both ends."""
+        db = self.connect()
+        try:
+            def at(ts):
+                return db.execute("SELECT * FROM readings WHERE ts <= ? ORDER BY ts DESC LIMIT 1", (ts,)).fetchone()
+            before, after = at(start), at(end)
+            whole = bool(before and after and start - before["ts"] <= max_gap and end - after["ts"] <= max_gap)
+            if not before:
+                before = db.execute("SELECT * FROM readings WHERE ts > ? ORDER BY ts LIMIT 1", (start,)).fetchone()
+            peak = find_peak(db, start, end)
+        finally:
+            db.close()
+        known = before and after and after["ts"] > start and after["ts"] > before["ts"]
+        return {"start": start, "end": end, "complete": whole, "peak": dict(peak) if peak else None,
+                "totals": used(before, after) if known else dict.fromkeys(COUNTERS)}
+
+    def summary(self, now, max_gap):
+        midnight = datetime.fromtimestamp(now).replace(hour=0, minute=0, second=0, microsecond=0)
+        def day(n):
+            return int((midnight - timedelta(days=n)).timestamp())
+        return [{"name": name, **self.period(day(a), day(b), max_gap)} for name, a, b in (
+            ("Yesterday", 1, 0), ("The day before", 2, 1), ("Last 7 full days", 7, 0), ("The 7 days before", 14, 7))]
 
     def latest(self):
         db = self.connect()
@@ -197,14 +248,7 @@ class Store:
                     (step, step, edges[0], now, step),
                 )
             ]
-            peak = db.execute(
-                # Highest average import over a clock quarter, from the counter.
-                # Quarters with less than 13 minutes of readings do not count.
-                "SELECT ts / 900 * 900 AS t, (MAX(import_kwh) - MIN(import_kwh)) * 3600000.0 "
-                "/ (MAX(ts) - MIN(ts)) AS w FROM readings WHERE ts >= ? AND ts <= ? "
-                "GROUP BY ts / 900 HAVING MAX(ts) - MIN(ts) >= 780 AND w IS NOT NULL "
-                "ORDER BY w DESC LIMIT 1", (edges[0], now),
-            ).fetchone()
+            peak = find_peak(db, edges[0], now)
             first = db.execute("SELECT * FROM readings ORDER BY ts LIMIT 1").fetchone()
             at_edge = [
                 db.execute(
@@ -289,6 +333,51 @@ COUNTERS = {
 }
 
 
+def find_peak(db, start, end):
+    """Highest average import over a clock quarter, from the counter.
+
+    Quarters with less than 13 minutes of readings do not count."""
+    return db.execute(
+        "SELECT ts / 900 * 900 AS t, (MAX(import_kwh) - MIN(import_kwh)) * 3600000.0 "
+        "/ (MAX(ts) - MIN(ts)) AS w FROM readings WHERE ts >= ? AND ts <= ? "
+        "GROUP BY ts / 900 HAVING MAX(ts) - MIN(ts) >= 780 AND w IS NOT NULL "
+        "ORDER BY w DESC LIMIT 1", (start, end),
+    ).fetchone()
+
+
+def cost(usage, key, prices):
+    """Euros for usage, the same way as cost() in index.html."""
+    if prices["error"] or not usage or usage.get(key) is None:
+        return None
+    if key == "gas":
+        return usage["gas"] * prices["gas_per_m3"]
+    parts = [(usage.get(f"{key}_{t}"), prices.get(f"{key}_{t}_per_kwh")) for t in ("t1", "t2")]
+    if all(amount is not None and rate is not None for amount, rate in parts):
+        return sum(amount * rate for amount, rate in parts)
+    return usage[key] * prices[f"{key}_per_kwh"]
+
+
+def home_assistant(store, poller, now, max_gap):
+    """One flat object, easy to read with Home Assistant's REST integration."""
+    reading, today, prices = store.latest() or {}, store.today(now, max_gap) or {}, read_prices()
+    costs = {key: cost(today, key, prices) for key in ("import", "export", "gas")}
+    known = [value for value in costs.values() if value is not None]
+    net = sum(-v if k == "export" else v for k, v in costs.items() if v is not None) if known else None
+    return {
+        "online": poller.error is None and bool(reading),
+        "alert": "; ".join(poller.alerts.active.values()) or "none",
+        "power_w": reading.get("power_w"),
+        "import_kwh": reading.get("import_kwh"),
+        "export_kwh": reading.get("export_kwh"),
+        "gas_m3": reading.get("gas_m3"),
+        "today_import_kwh": today.get("import"),
+        "today_export_kwh": today.get("export"),
+        "today_gas_m3": today.get("gas"),
+        "today_net_cost_eur": None if net is None else round(net, 2),
+        "today_is_whole_day": today.get("whole"),
+    }
+
+
 def used(before, after):
     return {name: difference(before, after, column) for name, column in COUNTERS.items()}
 
@@ -333,9 +422,9 @@ def bucket_edges(range_name, now):
 
 
 class Poller(threading.Thread):
-    def __init__(self, url, interval, store):
+    def __init__(self, url, interval, store, alerts):
         super().__init__(daemon=True)
-        self.url, self.interval, self.store = url, interval, store
+        self.url, self.interval, self.store, self.alerts = url, interval, store, alerts
         self.error = None
         self.failures = []
         self.next_telegram = 0
@@ -353,11 +442,12 @@ class Poller(threading.Thread):
 
     def run(self):
         while True:
-            started = time.monotonic()
+            started, power = time.monotonic(), None
             try:
                 with urllib.request.urlopen(self.url, timeout=10) as response:
                     data = json.load(response)
                 self.store.add(int(time.time()), data)
+                power = data.get("active_power_w", 0)
                 if self.error:
                     print("Meter is reachable again", flush=True)
                 self.error = None
@@ -366,6 +456,10 @@ class Poller(threading.Thread):
                 if not self.error:
                     print(f"Could not read the meter: {exc}", flush=True)
                 self.error = str(exc) or type(exc).__name__
+            try:
+                self.alerts.check(time.time(), power)
+            except Exception as exc:
+                print(f"Could not check the alerts: {exc}", flush=True)
             time.sleep(max(0.5, self.interval - (time.monotonic() - started)))
 
 
@@ -394,6 +488,9 @@ def make_handler(store, poller, weather):
                     "reading": store.latest(),
                     "today": store.today(int(time.time()), max(120, poller.interval * 4)),
                     "failure_log": poller.failures,
+                    "alerts": {"active": list(poller.alerts.active.values()), "log": store.alerts(),
+                               "high_w": poller.alerts.high_w, "offline_s": poller.alerts.offline_s,
+                               "sends": bool(poller.alerts.url)},
                     "error": poller.error,
                     "interval": poller.interval,
                     "version": VERSION,
@@ -413,6 +510,16 @@ def make_handler(store, poller, weather):
                         "current": weather.data["current"],
                         "insights": weather_module.insights(weather, store.latest(), days, now),
                     })
+            elif url.path == "/api/summary":
+                self.reply_json(store.summary(int(time.time()), max(120, poller.interval * 4)))
+            elif url.path == "/api/home-assistant":
+                self.reply_json(home_assistant(store, poller, int(time.time()), max(120, poller.interval * 4)))
+            elif url.path in ("/readings.csv", "/usage.csv"):
+                name = parse_qs(url.query).get("range", ["24h"])[0]
+                if name not in POWER_STEP:
+                    self.reply_json({"error": "unknown range"}, 400)
+                else:
+                    self.reply_csv(url.path[1:], name)
             elif url.path == "/api/history":
                 query = parse_qs(url.query)
                 name = query.get("range", ["24h"])[0]
@@ -431,6 +538,32 @@ def make_handler(store, poller, weather):
                     self.reply_json(result)
             else:
                 self.reply_json({"error": "not found"}, 404)
+
+        def reply_csv(self, kind, range_name):
+            now = int(time.time())
+            self.send_response(200)
+            self.send_header("Content-Type", "text/csv; charset=utf-8")
+            self.send_header("Content-Disposition", f'attachment; filename="p1-{range_name}-{kind}"')
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            buffer = io.TextIOWrapper(self.wfile, encoding="utf-8", newline="", write_through=False)
+            out = csv.writer(buffer)
+            def stamp(ts):
+                return datetime.fromtimestamp(ts).astimezone().isoformat()
+            if kind == "readings.csv":
+                out.writerow(["time", *FIELDS])
+                for row in store.rows(bucket_edges(range_name, now)[0], now):
+                    out.writerow([stamp(row["ts"]), *(row[c] for c in FIELDS)])
+            else:
+                prices = read_prices()
+                units = {"import": "import_kwh", "export": "export_kwh", "gas": "gas_m3"}
+                out.writerow(["start", "end", *units.values(), "import_eur", "export_eur", "gas_eur", "includes_time_not_recorded"])
+                for item in store.history(range_name, now, max(120, poller.interval * 4))["usage"]:
+                    euros = [cost(item, key, prices) for key in units]
+                    out.writerow([stamp(item["t"]), stamp(min(item["end"], now)), *(item[key] for key in units),
+                                  *("" if e is None else round(e, 4) for e in euros), "yes" if item["gap"] else "no"])
+            buffer.flush()
+            buffer.detach()
 
         def reply_json(self, value, status=200):
             self.reply(status, json.dumps(value).encode(), "application/json")
@@ -483,7 +616,11 @@ def main():
     if args.db == str(DATA / "readings.db"):
         import_readings()
     store = Store(args.db)
-    poller = Poller(f"http://{args.meter}/api/v1/data", args.interval, store)
+    try:
+        alerts = Alerts(store, config.get("alerts") or {}, time.time())
+    except (TypeError, ValueError, AttributeError) as exc:
+        parser.error(f"the alerts in config.json are not valid: {exc}")
+    poller = Poller(f"http://{args.meter}/api/v1/data", args.interval, store, alerts)
     server.RequestHandlerClass = make_handler(store, poller, weather)
     poller.start()
     if weather:

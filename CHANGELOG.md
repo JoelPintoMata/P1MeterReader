@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.11.0 - 2026-12-03
+
+- Daily and weekly summary, with euros, usage and the highest 15 minutes.
+- Alerts for high usage and for a meter that stops answering, on the page and optionally sent to an address of your own.
+- CSV download of the totals and of all readings.
+- `/api/home-assistant` for Home Assistant.
+- A plain explanation of the three phases.
+
 ## 1.10.0 - 2026-12-03
 
 - "?" buttons explain the cards, values, graphs and controls. They work with mouse, keyboard and touch.

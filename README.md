@@ -7,6 +7,7 @@ A small web dashboard for the [HomeWizard P1 meter](https://www.homewizard.com/p
 - a comparison with up to three earlier periods
 - graphs of power, voltage and current per phase
 - the highest 15 minutes of import, worked out from the readings
+- a daily and weekly summary, alerts, and CSV download
 - power quality: failures, the log of long failures, voltage dips and voltage peaks
 - the current weather, and how it relates to your gas use and export
 
@@ -86,6 +87,7 @@ copy prices.example.json $HOME\.p1reader\prices.json
 In `~/.p1reader/config.json`, set:
 
 - `meter`: the hostname or IP address from above, without `http://`
+- `alerts` (optional): see [Alerts](#alerts)
 - `location`: your latitude and longitude for the weather, such as `"52.10,5.18"`, or `"off"`
 
 In `~/.p1reader/prices.json`, fill in the rates from your contract (see [Prices](#prices)).
@@ -166,6 +168,46 @@ Then open `http://<your computer's IP address>:8321` on the other device. To fin
 If your firewall asks whether to allow incoming connections, allow them for Docker or Python. On Windows, allow private networks only.
 
 **There is no login.** Everyone on the network can see your usage, which also shows when you are home. Only do this on a network you trust, and never forward the port in your router to the internet.
+
+## Alerts
+
+The page shows an alert, and keeps a list of them, when:
+
+- you import `high_power_w` watts or more on average over 5 minutes (default 5000), or
+- the meter has not answered for `offline_minutes` minutes (default 5).
+
+Set either to `0` to turn it off. The settings are in `alerts` in `~/.p1reader/config.json`; restart the app after a change. The app can only notice things while it is running, so it cannot warn you that the computer itself is off.
+
+To get alerts on your phone, put an address in `url`. Each alert is sent there as a plain text POST. For example, with the free [ntfy](https://ntfy.sh/) app, choose a topic name that nobody can guess and use `https://ntfy.sh/<your topic>`. Anyone who knows the topic can read the alerts. Without `url`, nothing is sent.
+
+## CSV download
+
+Use "Download" next to the filters on the page, or open these addresses. `range` is `1h`, `24h`, `7d` or `30d`.
+
+- `/usage.csv?range=30d`: one line per 5 minutes, hour or day, with kWh, m³ and estimated euros
+- `/readings.csv?range=24h`: every stored reading with all columns
+
+## Home Assistant
+
+Home Assistant has its own [HomeWizard integration](https://www.home-assistant.io/integrations/homewizard/) that reads the meter directly. Use that for the energy dashboard. To also get this app's euro estimates and alerts, [open the app to your network](#open-it-on-your-phone) and add this to `configuration.yaml`, with your computer's IP address:
+
+```yaml
+rest:
+  - resource: http://192.168.x.x:8321/api/home-assistant
+    scan_interval: 30
+    sensor:
+      - name: "P1 power"
+        value_template: "{{ value_json.power_w }}"
+        unit_of_measurement: "W"
+        device_class: power
+      - name: "P1 net cost today"
+        value_template: "{{ value_json.today_net_cost_eur }}"
+        unit_of_measurement: "EUR"
+      - name: "P1 alert"
+        value_template: "{{ value_json.alert }}"
+```
+
+The address also gives `online`, the meter totals, and today's import, export and gas. This example has not been tested in a running Home Assistant.
 
 ## Options
 

@@ -1,4 +1,9 @@
 {
   "meter": "p1meter-XXXXXX.local",
-  "location": "52.10,5.18"
+  "location": "52.10,5.18",
+  "alerts": {
+    "high_power_w": 5000,
+    "offline_minutes": 5,
+    "url": ""
+  }
 }

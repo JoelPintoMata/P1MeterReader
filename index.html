@@ -31,6 +31,16 @@ h2 { font-size: 15px; margin: 0; }
 .label { color: var(--ink2); font-size: 13px; }
 .hero { font-size: 52px; font-weight: 600; line-height: 1.1; }
 .value { font-size: 24px; font-weight: 600; margin-top: 4px; }
+#alert { border: 1px solid #d03b3b; border-radius: 10px; padding: 10px 14px; margin: 0 0 12px; font-weight: 600; }
+#alert[hidden] { display: none; }
+.links { margin-left: auto; font-size: 13px; color: var(--ink2); }
+.links a { color: inherit; }
+.explain { font-size: 14px; }
+.explain p, .explain ul { margin: 8px 0; color: var(--ink2); }
+.explain ul { padding-left: 20px; }
+.explain b { color: var(--ink); }
+.plain { margin-top: 8px; font-size: 14px; }
+.plain td small { color: var(--ink2); margin-left: 6px; }
 .helped { display: flex; align-items: center; gap: 6px; }
 .helped > .status { flex: 0 1 auto; }
 .helped > :empty:not(button) + .help:not(.always) { display: none; }
@@ -79,6 +89,7 @@ th:first-child, td:first-child { text-align: left; }
 <main>
   <h1>P1 meter</h1>
   <p class="status" id="status" role="status">Connecting…</p>
+  <p id="alert" role="alert" hidden></p>
   <section class="now" aria-label="Current readings">
     <div class="card"><div class="label" id="power-label" data-help="power">Power now</div><div class="hero" id="power">–</div><div class="sub" id="phases" data-help="phases"></div><div class="sub" id="tariff" data-help="tariff"></div></div>
     <div class="card"><div class="label" data-help="import">Imported in total</div><div class="value" id="import">–</div><div class="sub" id="import-eur"></div><div class="sub" id="import-split" data-help="split"></div><div class="today" id="import-today" hidden><span class="label" data-help="today"></span><b></b><span class="sub"></span></div></div>
@@ -91,6 +102,10 @@ th:first-child, td:first-child { text-align: left; }
     <ul id="w-list" style="margin:8px 0 0;padding-left:20px"></ul>
     <div class="sub" id="w-place"></div>
   </section>
+  <section class="card" id="summary" style="margin-top:12px">
+    <h2 data-help="summary">Daily and weekly summary</h2>
+    <div id="s-table" style="overflow-x:auto"></div>
+  </section>
   <div class="ranges" role="group" aria-label="Time range">
     <button data-range="1h">Last hour</button><button data-range="24h">24 hours</button>
     <button data-range="7d">7 days</button><button data-range="30d">30 days</button><span data-help="range"></span>
@@ -98,15 +113,35 @@ th:first-child, td:first-child { text-align: left; }
     <select id="compare"><option value="0">Nothing</option><option value="1">Previous period</option><option value="2">Previous 2 periods</option><option value="3">Previous 3 periods</option></select>
     <label for="unit" data-help="unit">Bars in</label>
     <select id="unit"><option value="use">kWh and m³</option><option value="euro">Euros</option></select>
+    <span class="links"><span data-help="csv">Download <a id="csv-usage" href="/usage.csv">totals</a> or <a id="csv-readings" href="/readings.csv">all readings</a></span></span>
   </div>
   <section id="charts">
     <div class="card" id="c-totals" hidden><h2 data-help="totals">Totals for this period</h2><div id="p-totals"></div></div>
     <div class="card"><div class="head"><h2 data-help="net">Net power, W (below zero is export)</h2><div class="legend" id="l-power"></div></div><div class="plot" id="p-power"></div></div>
     <div class="card"><div class="head"><h2 id="h-energy" data-help="energy">Electricity, kWh</h2><div class="legend"><span><i style="background:var(--s1)"></i>Import</span><span><i style="background:var(--s2)"></i>Export (drawn below zero)</span><span class="paler" hidden>Paler: earlier periods</span></div></div><div class="plot" id="p-energy"></div></div>
     <div class="card"><div class="head"><h2 id="h-gas" data-help="gasbars">Gas, m³</h2><div class="legend"><span class="paler" hidden>Paler: earlier periods</span></div></div><div class="plot" id="p-gas"></div></div>
+    <div class="card explain">
+      <h2>What are the three phases?</h2>
+      <p>Think of the electricity coming into your home as <b>three separate supply lines</b> instead of one. They are called <b>L1, L2 and L3</b>. In the fuse box, each group of sockets and lamps is connected to one of them. Only big appliances, such as some hobs, heat pumps and car chargers, use two or three at once.</p>
+      <p id="phase-now"></p>
+      <details><summary>Why they differ, and what to look for</summary>
+        <ul>
+          <li><b>Differences are normal.</b> If the fridge and the router are on L2, L2 is busy while L1 and L3 do almost nothing. Turn on the kettle and one line jumps by about 2,000 W: that tells you which phase the kitchen is on.</li>
+          <li><b>It does not matter for your bill.</b> Dutch meters add the three lines together. That sum is the “Net power” graph.</li>
+          <li><b>Below zero</b> means that line is sending power out, usually from solar panels. A few watts around zero means nothing.</li>
+          <li><b>Look out for one line that is always much higher.</b> Each line has its own main fuse, often 25 A, which is about 5,750 W. If one line gets close to that while the others are idle, the fuse can blow. An electrician can move a group to another line.</li>
+          <li><b>Voltage</b> is the pressure on each line, about 230 V. <b>Current</b>, in amperes, is how much flows through it. Power is roughly voltage times current.</li>
+        </ul>
+      </details>
+    </div>
     <div class="card"><div class="head"><h2 data-help="phases">Power per phase, W (below zero is export)</h2><div class="legend phases"></div></div><div class="plot" id="p-phases"></div></div>
     <div class="card"><div class="head"><h2 data-help="volts">Voltage per phase, V</h2><div class="legend phases"></div></div><div class="plot" id="p-volts"></div><div class="sub" id="volts-note"></div></div>
     <div class="card"><div class="head"><h2 data-help="amps">Current per phase, A</h2><div class="legend phases"></div></div><div class="plot" id="p-amps"></div></div>
+  </section>
+  <section class="card" id="alerts" hidden style="margin-top:12px">
+    <h2 data-help="alerts">Alerts</h2>
+    <p class="sub" id="a-rules"></p>
+    <div id="a-log"></div>
   </section>
   <section class="card" id="quality" hidden style="margin-top:12px">
     <h2 data-help="quality">Power quality, since the meter was installed</h2>
@@ -195,7 +230,10 @@ function showTip(x, y, when, rows, note) {
 // Explanations behind the "?" buttons.
 const HELP = {
   power: ["Power now", "What your home takes from the grid at this moment, or delivers to it when it says \u201cExporting\u201d. With solar panels, your real consumption is higher than this, because the meter does not see what your panels supply directly."],
-  phases: ["Phases L1, L2 and L3", "A three-phase connection has three live wires, and each socket or appliance is on one or more of them. Below zero means that phase is delivering power back. Phases can differ: one can import while another exports."],
+  phases: ["Phases L1, L2 and L3", "Electricity enters your home over three separate lines. Each group in your fuse box is on one of them, so it is normal that they differ. The bill uses the sum. There is a longer explanation above the graphs per phase."],
+  summary: ["Daily and weekly summary", "Full days only, from midnight to midnight, so today is not included. An asterisk means that readings are missing at the start or end."],
+  csv: ["Download", "CSV files for Excel or Numbers, for the time range you selected. Totals has one line per bar in the graphs, with euro estimates. All readings has every stored reading and can be large for 30 days."],
+  alerts: ["Alerts", "Warns when you import a lot for 5 minutes, or when the meter stops answering. Change the limits in config.json. With an address there, alerts are also sent to your phone or another service."],
   tariff: ["Tariff 1 and 2", "The meter counts in two registers. On Dutch meters, tariff 1 is the low rate, usually at night and at weekends, and tariff 2 the normal rate. It only affects your bill if your contract has two rates."],
   import: ["Imported in total", "All electricity taken from the grid since the meter was installed. This is the meter reading, not this year\u2019s usage."],
   export: ["Exported in total", "All electricity delivered to the grid since the meter was installed, usually surplus from solar panels."],
@@ -496,6 +534,55 @@ function showQuality(r, log) {
     html("td", tr, `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} min`);
   }
 }
+function phaseNow(r) {
+  const watts = r ? [r.l1_w, r.l2_w, r.l3_w] : [];
+  if (watts.filter(v => v != null).length < 3) { $("phase-now").textContent = r ? "Your meter reports one phase only, so there is nothing to compare." : ""; return; }
+  const top = watts.indexOf(Math.max(...watts)), list = watts.map((v, i) => `L${i + 1} ${fmt(v)} W`).join(", ");
+  $("phase-now").textContent = `Right now: ${list}. ` + (watts[top] < 50
+    ? (Math.min(...watts) > -50 ? "All three are nearly idle." : `L${watts.indexOf(Math.min(...watts)) + 1} is sending the most power out, and no line uses much.`) :
+    `L${top + 1} is the busiest. At ${fmt(watts[top])} W it uses about ${fmt(Math.max(1, watts[top] / 57.5))}% of what a 25 A fuse allows.`);
+}
+async function loadSummary() {
+  try {
+    const rows = await (await fetch("/api/summary")).json();
+    const box = $("s-table");
+    box.replaceChildren();
+    const table = html("table", box, null, "plain"), head = html("tr", html("thead", table)), body = html("tbody", table);
+    ["Period", "Net cost", "Import", "Export", "Gas", "Highest 15 min"].forEach(c => html("th", head, c));
+    const day = t => new Date(t * 1000).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+    for (const p of rows) {
+      const tr = html("tr", body), known = Object.values(p.totals).some(v => v != null), last = day(p.end - 7200);
+      const name = html("td", tr, p.name);
+      html("small", name, day(p.start) === last ? last : `${day(p.start)} to ${last}`);
+      if (known && !p.complete) name.append(" *");
+      const costs = ["import", "export", "gas"].map(k => cost(p.totals, k));
+      html("td", tr, !known ? "No data" : prices ? euro((costs[0] || 0) - (costs[1] || 0) + (costs[2] || 0)) : "–");
+      [["import", "kWh"], ["export", "kWh"], ["gas", "m³"]].forEach(([k, unit], i) => {
+        const td = html("td", tr, p.totals[k] == null ? "No data" : costs[i] != null ? euro(costs[i]) : `${fmt(p.totals[k], 2)} ${unit}`);
+        if (costs[i] != null) html("small", td, `${fmt(p.totals[k], 2)} ${unit}`);
+      });
+      html("td", tr, p.peak ? `${fmt(p.peak.w)} W` : "No data");
+    }
+  } catch (e) { /* the status line reports a stopped app */ }
+}
+function showAlerts(a) {
+  $("alerts").hidden = !a;
+  $("alert").hidden = !a || !a.active.length;
+  if (!a) return;
+  $("alert").textContent = `⚠ ${a.active.join(". ")}`;
+  $("a-rules").textContent = [a.high_w ? `High usage: ${fmt(a.high_w)} W or more on average over 5 minutes.` : "High usage: off.",
+    a.offline_s ? `Meter offline: no answer for ${fmt(a.offline_s / 60)} minutes.` : "Meter offline: off.",
+    a.sends ? "Alerts are also sent to the address in config.json." : "Alerts are only shown here."].join(" ");
+  const box = $("a-log");
+  box.replaceChildren();
+  if (!a.log.length) { html("div", box, "No alerts so far.", "sub"); return; }
+  const table = html("table", box, null, "plain"), body = html("tbody", table);
+  for (const item of a.log) {
+    const tr = html("tr", body);
+    html("td", tr, new Date(item.ts * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }));
+    html("td", tr, item.text);
+  }
+}
 function draw() {
   if (!history) return;
   $("tip").hidden = true;
@@ -526,7 +613,7 @@ async function loadHistory() {
 }
 async function loadLatest() {
   try {
-    const { reading: r, error, interval, version, prices: p, today, failure_log } = await (await fetch("/api/latest")).json();
+    const { reading: r, error, interval, version, prices: p, today, failure_log, alerts } = await (await fetch("/api/latest")).json();
     const before = JSON.stringify(prices);
     prices = p && !p.error ? p : null;
     $("prices").textContent = !p ? "" : p.error ? `⚠ ${p.error}` :
@@ -547,8 +634,10 @@ async function loadLatest() {
       main.textContent = prices ? euro(cost(today, key)) : amount;
       rest.textContent = prices ? amount : "";
     }
-    if (JSON.stringify(prices) !== before) draw();
+    if (JSON.stringify(prices) !== before) { draw(); loadSummary(); }
     showQuality(r, failure_log);
+    showAlerts(alerts);
+    phaseNow(r);
     $("version").hidden = !version;
     $("version").firstElementChild.textContent = `Version ${version}`;
     if (r) {
@@ -579,6 +668,8 @@ async function loadWeather() {
 }
 function setRange(value) {
   range = value;
+  $("csv-usage").href = `/usage.csv?range=${value}`;
+  $("csv-readings").href = `/readings.csv?range=${value}`;
   document.querySelectorAll("[data-range]").forEach(b => b.setAttribute("aria-pressed", b.dataset.range === range));
   loadHistory();
 }
@@ -592,6 +683,8 @@ setRange("24h");
 loadLatest();
 loadWeather();
 setTimeout(loadWeather, 5000);
+loadSummary();
+setInterval(loadSummary, 300000);
 setInterval(loadWeather, 60000);
 setInterval(loadLatest, 5000);
 setInterval(() => { if ($("tip").hidden) loadHistory(); }, 30000);

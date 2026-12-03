@@ -1,6 +1,7 @@
 *
 !app.py
 !weather.py
+!alerts.py
 !index.html
 !CHANGELOG.md
 !prices.example.json

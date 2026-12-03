@@ -1,7 +1,7 @@
 FROM python:3.13-slim
 
 WORKDIR /app
-COPY app.py weather.py index.html CHANGELOG.md prices.example.json ./
+COPY app.py alerts.py weather.py index.html CHANGELOG.md prices.example.json ./
 
 # The app keeps its data in ~/.p1reader, which is /data/.p1reader here.
 # Writable for everyone, so the container can run as any user.
