@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.10.0 - 2026-12-03
+
+- "?" buttons explain the cards, values, graphs and controls. They work with mouse, keyboard and touch.
+- The page fits phone screens again.
+- `P1_BIND=0.0.0.0` opens the Docker version to your home network.
+
 ## 1.9.0 - 2026-12-03
 
 - Graphs of power, voltage and current per phase.

@@ -31,6 +31,13 @@ h2 { font-size: 15px; margin: 0; }
 .label { color: var(--ink2); font-size: 13px; }
 .hero { font-size: 52px; font-weight: 600; line-height: 1.1; }
 .value { font-size: 24px; font-weight: 600; margin-top: 4px; }
+.helped { display: flex; align-items: center; gap: 6px; }
+.helped > .status { flex: 0 1 auto; }
+.helped > :empty:not(button) + .help:not(.always) { display: none; }
+.help { position: relative; flex: none; width: 16px; height: 16px; padding: 0; border: 1px solid var(--axis); border-radius: 50%; background: none; color: var(--ink2); font: 600 11px/1 system-ui, sans-serif; cursor: help; vertical-align: middle; }
+.help::after { content: ""; position: absolute; inset: -5px; }
+.help:hover, .help:focus-visible { color: var(--ink); border-color: var(--ink2); }
+th .help { margin-left: 5px; }
 .today { border-top: 1px solid var(--grid); margin-top: 10px; padding-top: 8px; }
 .today[hidden] { display: none; }
 .today .label { display: block; }
@@ -42,9 +49,9 @@ h2 { font-size: 15px; margin: 0; }
 #p-totals table { margin-top: 8px; font-size: 14px; }
 #p-totals td small { color: var(--ink2); margin-left: 6px; }
 #p-totals .scroll-x { overflow-x: auto; }
-.ranges button { font: inherit; font-size: 13px; color: var(--ink2); background: none; border: 1px solid var(--border); border-radius: 7px; padding: 6px 12px; cursor: pointer; }
-.ranges button[aria-pressed=true] { background: var(--ink); color: var(--page); border-color: var(--ink); }
-#charts { display: grid; gap: 12px; transition: opacity .15s; }
+.ranges button[data-range] { font: inherit; font-size: 13px; color: var(--ink2); background: none; border: 1px solid var(--border); border-radius: 7px; padding: 6px 12px; cursor: pointer; }
+.ranges button[data-range][aria-pressed=true] { background: var(--ink); color: var(--page); border-color: var(--ink); }
+#charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; transition: opacity .15s; }
 #charts.loading { opacity: .55; }
 .head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .legend { display: flex; gap: 14px; color: var(--ink2); font-size: 13px; }
@@ -59,7 +66,7 @@ summary { cursor: pointer; }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 th, td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--grid); }
 th:first-child, td:first-child { text-align: left; }
-#tip { position: fixed; pointer-events: none; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.14); padding: 8px 10px; font-size: 13px; max-width: 320px; }
+#tip { position: fixed; pointer-events: none; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.14); padding: 8px 10px; font-size: 13px; max-width: min(340px, calc(100vw - 16px)); }
 #tip[hidden] { display: none; }
 #tip .when { color: var(--ink2); }
 #tip .row { display: flex; align-items: center; gap: 7px; }
@@ -73,36 +80,36 @@ th:first-child, td:first-child { text-align: left; }
   <h1>P1 meter</h1>
   <p class="status" id="status" role="status">Connecting…</p>
   <section class="now" aria-label="Current readings">
-    <div class="card"><div class="label" id="power-label">Power now</div><div class="hero" id="power">–</div><div class="sub" id="phases"></div><div class="sub" id="tariff"></div></div>
-    <div class="card"><div class="label">Imported in total</div><div class="value" id="import">–</div><div class="sub" id="import-eur"></div><div class="sub" id="import-split"></div><div class="today" id="import-today" hidden><span class="label"></span><b></b><span class="sub"></span></div></div>
-    <div class="card"><div class="label">Exported in total</div><div class="value" id="export">–</div><div class="sub" id="export-eur"></div><div class="sub" id="export-split"></div><div class="today" id="export-today" hidden><span class="label"></span><b></b><span class="sub"></span></div></div>
-    <div class="card"><div class="label">Gas in total</div><div class="value" id="gas">–</div><div class="sub" id="gas-eur"></div><div class="today" id="gas-today" hidden><span class="label"></span><b></b><span class="sub"></span></div></div>
+    <div class="card"><div class="label" id="power-label" data-help="power">Power now</div><div class="hero" id="power">–</div><div class="sub" id="phases" data-help="phases"></div><div class="sub" id="tariff" data-help="tariff"></div></div>
+    <div class="card"><div class="label" data-help="import">Imported in total</div><div class="value" id="import">–</div><div class="sub" id="import-eur"></div><div class="sub" id="import-split" data-help="split"></div><div class="today" id="import-today" hidden><span class="label" data-help="today"></span><b></b><span class="sub"></span></div></div>
+    <div class="card"><div class="label" data-help="export">Exported in total</div><div class="value" id="export">–</div><div class="sub" id="export-eur"></div><div class="sub" id="export-split" data-help="split"></div><div class="today" id="export-today" hidden><span class="label" data-help="today"></span><b></b><span class="sub"></span></div></div>
+    <div class="card"><div class="label" data-help="gas">Gas in total</div><div class="value" id="gas">–</div><div class="sub" id="gas-eur"></div><div class="today" id="gas-today" hidden><span class="label" data-help="today"></span><b></b><span class="sub"></span></div></div>
   </section>
-  <p class="status" id="prices" style="margin:8px 0 0"></p>
+  <p class="status" id="prices" data-help="euro" style="margin:8px 0 0"></p>
   <section class="card" id="weather" hidden style="margin-top:12px">
-    <div class="head"><h2>Weather and your energy</h2><div class="label" id="w-now"></div></div>
+    <div class="head"><h2 data-help="weather">Weather and your energy</h2><div class="label" id="w-now"></div></div>
     <ul id="w-list" style="margin:8px 0 0;padding-left:20px"></ul>
     <div class="sub" id="w-place"></div>
   </section>
   <div class="ranges" role="group" aria-label="Time range">
     <button data-range="1h">Last hour</button><button data-range="24h">24 hours</button>
-    <button data-range="7d">7 days</button><button data-range="30d">30 days</button>
-    <label for="compare">Compare with</label>
+    <button data-range="7d">7 days</button><button data-range="30d">30 days</button><span data-help="range"></span>
+    <label for="compare" data-help="compare">Compare with</label>
     <select id="compare"><option value="0">Nothing</option><option value="1">Previous period</option><option value="2">Previous 2 periods</option><option value="3">Previous 3 periods</option></select>
-    <label for="unit">Bars in</label>
+    <label for="unit" data-help="unit">Bars in</label>
     <select id="unit"><option value="use">kWh and m³</option><option value="euro">Euros</option></select>
   </div>
   <section id="charts">
-    <div class="card" id="c-totals" hidden><h2>Totals for this period</h2><div id="p-totals"></div></div>
-    <div class="card"><div class="head"><h2>Net power, W (below zero is export)</h2><div class="legend" id="l-power"></div></div><div class="plot" id="p-power"></div></div>
-    <div class="card"><div class="head"><h2 id="h-energy">Electricity, kWh</h2><div class="legend"><span><i style="background:var(--s1)"></i>Import</span><span><i style="background:var(--s2)"></i>Export (drawn below zero)</span><span class="paler" hidden>Paler: earlier periods</span></div></div><div class="plot" id="p-energy"></div></div>
-    <div class="card"><div class="head"><h2 id="h-gas">Gas, m³</h2><div class="legend"><span class="paler" hidden>Paler: earlier periods</span></div></div><div class="plot" id="p-gas"></div></div>
-    <div class="card"><div class="head"><h2>Power per phase, W (below zero is export)</h2><div class="legend phases"></div></div><div class="plot" id="p-phases"></div></div>
-    <div class="card"><div class="head"><h2>Voltage per phase, V</h2><div class="legend phases"></div></div><div class="plot" id="p-volts"></div><div class="sub" id="volts-note"></div></div>
-    <div class="card"><div class="head"><h2>Current per phase, A</h2><div class="legend phases"></div></div><div class="plot" id="p-amps"></div></div>
+    <div class="card" id="c-totals" hidden><h2 data-help="totals">Totals for this period</h2><div id="p-totals"></div></div>
+    <div class="card"><div class="head"><h2 data-help="net">Net power, W (below zero is export)</h2><div class="legend" id="l-power"></div></div><div class="plot" id="p-power"></div></div>
+    <div class="card"><div class="head"><h2 id="h-energy" data-help="energy">Electricity, kWh</h2><div class="legend"><span><i style="background:var(--s1)"></i>Import</span><span><i style="background:var(--s2)"></i>Export (drawn below zero)</span><span class="paler" hidden>Paler: earlier periods</span></div></div><div class="plot" id="p-energy"></div></div>
+    <div class="card"><div class="head"><h2 id="h-gas" data-help="gasbars">Gas, m³</h2><div class="legend"><span class="paler" hidden>Paler: earlier periods</span></div></div><div class="plot" id="p-gas"></div></div>
+    <div class="card"><div class="head"><h2 data-help="phases">Power per phase, W (below zero is export)</h2><div class="legend phases"></div></div><div class="plot" id="p-phases"></div></div>
+    <div class="card"><div class="head"><h2 data-help="volts">Voltage per phase, V</h2><div class="legend phases"></div></div><div class="plot" id="p-volts"></div><div class="sub" id="volts-note"></div></div>
+    <div class="card"><div class="head"><h2 data-help="amps">Current per phase, A</h2><div class="legend phases"></div></div><div class="plot" id="p-amps"></div></div>
   </section>
   <section class="card" id="quality" hidden style="margin-top:12px">
-    <h2>Power quality, since the meter was installed</h2>
+    <h2 data-help="quality">Power quality, since the meter was installed</h2>
     <p class="sub" id="q-counts"></p>
     <div id="q-log"></div>
   </section>
@@ -183,6 +190,72 @@ function showTip(x, y, when, rows, note) {
   const w = tip.offsetWidth, h = tip.offsetHeight;
   tip.style.left = Math.max(8, x + 14 + w > innerWidth ? x - w - 14 : x + 14) + "px";
   tip.style.top = Math.max(8, Math.min(innerHeight - h - 8, y - h / 2)) + "px";
+}
+
+// Explanations behind the "?" buttons.
+const HELP = {
+  power: ["Power now", "What your home takes from the grid at this moment, or delivers to it when it says \u201cExporting\u201d. With solar panels, your real consumption is higher than this, because the meter does not see what your panels supply directly."],
+  phases: ["Phases L1, L2 and L3", "A three-phase connection has three live wires, and each socket or appliance is on one or more of them. Below zero means that phase is delivering power back. Phases can differ: one can import while another exports."],
+  tariff: ["Tariff 1 and 2", "The meter counts in two registers. On Dutch meters, tariff 1 is the low rate, usually at night and at weekends, and tariff 2 the normal rate. It only affects your bill if your contract has two rates."],
+  import: ["Imported in total", "All electricity taken from the grid since the meter was installed. This is the meter reading, not this year\u2019s usage."],
+  export: ["Exported in total", "All electricity delivered to the grid since the meter was installed, usually surplus from solar panels."],
+  gas: ["Gas in total", "The gas meter reading in cubic metres. Depending on the meter, it updates every 5 minutes or every hour, so it runs behind the electricity figures."],
+  split: ["Split per tariff", "T1 is what was counted at the low rate and T2 at the normal rate. Together they make the total."],
+  today: ["Today", "Usage since midnight, in euros and in kWh or m³. If the app was not running at midnight, it counts from its first reading and shows since when."],
+  euro: ["Euro estimates", "Usage times the prices in prices.json. They are estimates: fixed costs, feed-in fees and earlier price changes are not included. For the meter totals, today\u2019s price is applied to all past usage, so that is not what you paid."],
+  weather: ["Weather and your energy", "Current weather for the place in config.json, with what it may mean for your usage. W/m² is the strength of the sunlight: near 0 in the dark, up to about 1,000 in full summer sun. Links with gas and export appear after 7 full days of readings."],
+  range: ["Time range", "The period that the totals and graphs below show. \u201c7 days\u201d and \u201c30 days\u201d include today so far."],
+  compare: ["Compare with", "Adds earlier periods of the same length to the totals and to the net power, electricity and gas graphs. Earlier periods stop at the same point as the current one, so the comparison is fair."],
+  unit: ["Bars in", "Shows the electricity and gas graphs in kWh and m³, or in estimated euros."],
+  totals: ["Totals for this period", "What went through the meter in the selected period. An asterisk means readings are missing at the start or end, so the total is not exact."],
+  cost: ["Net cost", "Import plus gas, minus export, at the prices in prices.json."],
+  peak: ["Highest 15 min", "The clock quarter with the highest average import, worked out from the readings. It shows how heavily your connection was used at its busiest, for example while cooking or charging a car."],
+  net: ["Net power", "The flow at the grid connection: above zero you import, below zero you export. Over longer ranges each point is an average, so short peaks look lower. Gaps mean that the app was not running."],
+  energy: ["Electricity", "Energy per 5 minutes, hour or day, depending on the range. Import is drawn above zero and export below. Both can occur in the same bar, at different moments."],
+  gasbars: ["Gas", "Gas used per 5 minutes, hour or day, depending on the range. Heating, hot water and cooking all count."],
+  volts: ["Voltage", "The grid pressure on each phase. It is normally around 230 V and may vary between 207 and 253 V. On sunny days it can rise, and solar inverters switch off when it gets too high."],
+  amps: ["Current", "How much current each phase carries. It tells you how close a phase is to its main fuse, which is often 25 A per phase. Check your own fuse box."],
+  quality: ["Power quality", "Counted by the meter since it was installed. A power failure is a moment without power, and a long one lasts more than about 3 minutes. A voltage dip is a short drop in voltage, and a voltage peak a short rise. They come from the grid or from heavy appliances starting."],
+};
+function helpButton(key) {
+  const [title, text] = HELP[key], button = html("button", null, "?", "help");
+  button.type = "button";
+  button.setAttribute("aria-label", `${title}: ${text}`);
+  const show = () => {
+    const tip = $("tip"), r = button.getBoundingClientRect();
+    tip.replaceChildren();
+    html("b", tip, title);
+    html("div", tip, text, "when");
+    tip.hidden = false;
+    tip.style.left = Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, r.left - 12)) + "px";
+    tip.style.top = (r.bottom + 8 + tip.offsetHeight > innerHeight ? Math.max(8, r.top - tip.offsetHeight - 8) : r.bottom + 8) + "px";
+  };
+  const hide = () => { $("tip").hidden = true; };
+  button.showHelp = show;
+  button.addEventListener("pointerenter", show);
+  button.addEventListener("focus", show);
+  button.addEventListener("click", show);
+  button.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") hide(); });
+  button.addEventListener("blur", hide);
+  button.addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
+  return button;
+}
+// Puts the button beside the element, so changing its text leaves the button alone.
+function addHelp() {
+  document.querySelectorAll("[data-help]").forEach(el => {
+    const box = document.createElement("div");
+    box.className = "helped";
+    el.replaceWith(box);
+    const button = helpButton(el.dataset.help);
+    if (el.dataset.help === "range") button.classList.add("always");
+    box.append(el, button);
+  });
+  document.addEventListener("pointerdown", e => { if (!e.target.closest(".help, svg")) $("tip").hidden = true; });
+  // Tabbing to a button can scroll the page: keep its explanation beside it.
+  addEventListener("scroll", () => {
+    const active = document.activeElement;
+    if (active && active.showHelp && !$("tip").hidden) active.showHelp(); else $("tip").hidden = true;
+  }, { passive: true });
 }
 
 // Shared frame: axes, pointer and keyboard readout, table view.
@@ -295,7 +368,10 @@ function drawTotals() {
   const box = $("p-totals");
   box.replaceChildren();
   const table = html("table", html("div", box, null, "scroll-x")), head = html("tr", html("thead", table)), body = html("tbody", table);
-  ["Period", "Import kWh", "Export kWh", "Gas m³", ...(prices ? ["Net cost"] : []), "Highest 15 min"].forEach(c => html("th", head, c));
+  ["Period", "Import kWh", "Export kWh", "Gas m³", ...(prices ? ["Net cost"] : []), "Highest 15 min"].forEach(c => {
+    const th = html("th", head, c), key = { "Net cost": "cost", "Highest 15 min": "peak" }[c];
+    if (key) th.append(helpButton(key));
+  });
   const stamp = t => new Date(t * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   let partial = false;
   [history, ...previous].forEach((h, n) => {
@@ -466,7 +542,7 @@ async function loadLatest() {
       const box = $(`${key}-today`), v = today && today[key], amount = `${fmt(v, 3)} ${key === "gas" ? "m³" : "kWh"}`;
       box.hidden = v == null;
       if (v == null) continue;
-      const [label, main, rest] = box.children;
+      const label = box.querySelector(".label"), main = box.querySelector("b"), rest = box.querySelector(".sub");
       label.textContent = today.whole ? "Today" : `Today since ${new Date(today.since * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
       main.textContent = prices ? euro(cost(today, key)) : amount;
       rest.textContent = prices ? amount : "";
@@ -511,6 +587,7 @@ $("compare").addEventListener("change", e => { compare = Number(e.target.value);
 $("unit").addEventListener("change", e => { unitChoice = e.target.value; draw(); });
 let resizing;
 addEventListener("resize", () => { clearTimeout(resizing); resizing = setTimeout(draw, 150); });
+addHelp();
 setRange("24h");
 loadLatest();
 loadWeather();

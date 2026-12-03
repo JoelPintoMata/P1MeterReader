@@ -126,6 +126,7 @@ Containers often cannot look up `.local` names. It worked in Docker Desktop on a
 | `P1_METER` | from `config.json` | Meter hostname or IP address |
 | `TZ` | `Europe/Amsterdam` | Time zone, which decides when a day starts |
 | `P1_PORT` | `8321` | Port on your computer |
+| `P1_BIND` | `127.0.0.1` | `0.0.0.0` opens the dashboard to your [home network](#open-it-on-your-phone) |
 | `P1_DATA` | `~/.p1reader` | Folder with settings and readings |
 
 ### Without compose
@@ -151,6 +152,20 @@ docker run -d --name p1reader --restart unless-stopped \
 The image only holds the code. Settings and readings stay in the mounted folder, so you can rebuild or remove the container without losing them. Edits to `prices.json` show up at once. After editing `config.json`, restart the container with `docker compose restart` or `docker restart p1reader`.
 
 On Linux the container runs as root, so the readings file will belong to root. Add `user: "1000:1000"` (your own ids) to the service in `compose.yaml` to avoid that.
+
+## Open it on your phone
+
+By default only your own computer can open the dashboard. To open it to the other devices on your home network:
+
+- **Docker with compose:** put `P1_BIND=0.0.0.0` in `.env` and run `docker compose up -d --build`.
+- **Docker without compose:** use `-p 8321:8321` instead of `-p 127.0.0.1:8321:8321`.
+- **Without Docker:** start with `python3 app.py --host 0.0.0.0`.
+
+Then open `http://<your computer's IP address>:8321` on the other device. To find the address, run `ipconfig getifaddr en0` on a Mac with Wi-Fi, `ipconfig` on Windows or `hostname -I` on Linux. On a Mac, `http://<computer name>.local:8321` usually works too. The computer has to be on and awake.
+
+If your firewall asks whether to allow incoming connections, allow them for Docker or Python. On Windows, allow private networks only.
+
+**There is no login.** Everyone on the network can see your usage, which also shows when you are home. Only do this on a network you trust, and never forward the port in your router to the internet.
 
 ## Options
 
@@ -185,6 +200,7 @@ The meter sends usage but no prices, so the euro amounts use `prices.json`. Fill
 - Voltage, current and the split per tariff are recorded from version 1.9.0. The power per phase was already stored before that.
 - The failure log comes from the meter's raw telegram, which the app reads once an hour. The counts run since the meter was installed.
 - Version 1.9.0 adds columns to `readings.db` on its first start. Older versions cannot add readings to it afterwards, so back up the file first if you may want to go back.
+- The "?" buttons on the page explain what each value, graph and control means.
 - Power is the net flow at the grid connection. Negative means export.
 - The weather comes from [Open-Meteo](https://open-meteo.com/). Only your coordinates, rounded to two decimals, are sent. Links between weather and daily gas or export need 7 full days of readings.
 - The version on the page is the newest entry in [CHANGELOG.md](CHANGELOG.md).
