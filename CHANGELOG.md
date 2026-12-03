@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.0 - 2026-12-03
+
+- Settings and readings now live in `~/.p1reader`. Existing files are copied there on the first start.
+- Changes for Windows: two copies can no longer share a port, and the README has Windows commands.
+
 ## 1.6.1 - 2026-12-03
 
 - The meter hostname and weather location moved from the code to `config.json`.

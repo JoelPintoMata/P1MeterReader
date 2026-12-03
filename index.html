@@ -371,7 +371,7 @@ async function loadLatest() {
     const before = JSON.stringify(prices);
     prices = p && !p.error ? p : null;
     $("prices").textContent = !p ? "" : p.error ? `⚠ ${p.error}` :
-      `Euro amounts use €${fmt(p.import_per_kwh, 3)} per kWh imported, €${fmt(p.export_per_kwh, 3)} per kWh exported and €${fmt(p.gas_per_m3, 3)} per m³ gas${p.note ? ` (${p.note})` : ""}. Change them in prices.json. Fixed costs are not included.`;
+      `Euro amounts use €${fmt(p.import_per_kwh, 3)} per kWh imported, €${fmt(p.export_per_kwh, 3)} per kWh exported and €${fmt(p.gas_per_m3, 3)} per m³ gas${p.note ? ` (${p.note})` : ""}. Change them in ~/.p1reader/prices.json. Fixed costs are not included.`;
     for (const key of ["import", "export", "gas"]) {
       const v = r && r[`${key}_${key === "gas" ? "m3" : "kwh"}`];
       $(`${key}-eur`).textContent = prices && v != null ? `${euro(v * prices[RATE[key]])} at this price` : "";
@@ -399,7 +399,7 @@ async function loadLatest() {
     }
     const seen = r ? `Last reading ${new Date(r.ts * 1000).toLocaleString("en-GB")}` : "No readings yet";
     $("status").textContent = error ? `⚠ Cannot reach the meter. ${seen}. (${error})` : `${seen}, updated every ${interval} s`;
-  } catch (e) { $("status").textContent = "⚠ The app is not running. Start it again with /usr/bin/python3 app.py"; }
+  } catch (e) { $("status").textContent = "⚠ The app is not running. Start app.py again"; }
 }
 async function loadWeather() {
   try {
@@ -411,7 +411,7 @@ async function loadWeather() {
     $("w-now").textContent = `${fmt(c.temperature_2m, 1)} °C · ${fmt(c.cloud_cover)}% cloud · ${fmt(c.shortwave_radiation)} W/m² sunlight · wind ${fmt(c.wind_speed_10m)} km/h`;
     $("w-list").replaceChildren();
     w.insights.forEach(text => html("li", $("w-list"), text));
-    $("w-place").textContent = `Weather by Open-Meteo.com for ${w.place}. Set the place in config.json.${w.error ? " ⚠ The last update failed, so this may be old." : ""}`;
+    $("w-place").textContent = `Weather by Open-Meteo.com for ${w.place}. Set the place in ~/.p1reader/config.json.${w.error ? " ⚠ The last update failed, so this may be old." : ""}`;
   } catch (e) { /* the status line reports a stopped app */ }
 }
 function setRange(value) {

@@ -1,14 +1,16 @@
-#!/usr/bin/python3
+#!/usr/bin/env python3
 """Poll a HomeWizard P1 meter, store readings in SQLite, serve a dashboard.
 
-Standard library only. Start with: /usr/bin/python3 app.py
+Standard library only. Start with: python3 app.py (Windows: py app.py)
 (If another Python cannot look up the meter's .local name, pass the meter's
 IP address: --meter 192.168.x.x)
 """
 import argparse
 import html
 import json
+import os
 import re
+import shutil
 import socketserver
 import sqlite3
 import threading
@@ -22,6 +24,8 @@ from urllib.parse import parse_qs, urlparse
 import weather as weather_module
 
 HERE = Path(__file__).resolve().parent
+# Your settings and readings live in your home folder, apart from the code.
+DATA = Path.home() / ".p1reader"
 
 # Stored column -> field in the meter's /api/v1/data response.
 FIELDS = {
@@ -47,16 +51,42 @@ def read_changelog():
 VERSION = re.search(r"^## (\S+)", read_changelog(), re.M).group(1)
 
 
+def import_settings():
+    """Create the data folder; bring over settings kept beside the code before 1.7.0."""
+    DATA.mkdir(mode=0o700, exist_ok=True)
+    for name in ("config.json", "prices.json"):
+        if (HERE / name).exists() and not (DATA / name).exists():
+            shutil.copy(HERE / name, DATA / name)
+            print(f"Copied {name} to {DATA}", flush=True)
+
+
+def import_readings():
+    """Bring over readings kept beside the code before 1.7.0. The old file stays."""
+    old, new = HERE / "readings.db", DATA / "readings.db"
+    if not old.exists() or new.exists():
+        return
+    part = DATA / "readings.db.part"
+    part.unlink(missing_ok=True)
+    source, target = sqlite3.connect(str(old)), sqlite3.connect(str(part))
+    try:
+        source.backup(target)
+    finally:
+        source.close()
+        target.close()
+    part.rename(new)
+    print(f"Copied readings.db to {DATA}", flush=True)
+
+
 def read_config():
     """Your own meter and location, kept in config.json and out of git."""
-    path = HERE / "config.json"
+    path = DATA / "config.json"
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
 def read_prices():
     """Prices in euros. Read on every request, so edits need no restart."""
     try:
-        path = HERE / "prices.json"
+        path = DATA / "prices.json"
         if not path.exists():
             path = HERE / "prices.example.json"
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -269,6 +299,9 @@ class Poller(threading.Thread):
 
 
 class Server(ThreadingHTTPServer):
+    # On Windows this option would let two copies share the port.
+    allow_reuse_address = os.name != "nt"
+
     def server_bind(self):
         # HTTPServer also looks up its own hostname here, which can hang for
         # 35 seconds. The name is never used, so skip the lookup.
@@ -345,6 +378,7 @@ def make_handler(store, poller, weather):
 
 
 def main():
+    import_settings()
     parser = argparse.ArgumentParser(description=__doc__)
     try:
         config = read_config()
@@ -354,12 +388,12 @@ def main():
     parser.add_argument("--interval", type=int, default=10, help="seconds between readings")
     parser.add_argument("--host", default="127.0.0.1", help="use 0.0.0.0 to open it to your network")
     parser.add_argument("--port", type=int, default=8321)
-    parser.add_argument("--db", default=str(HERE / "readings.db"))
+    parser.add_argument("--db", default=str(DATA / "readings.db"))
     parser.add_argument("--location", default=config.get("location", "off"),
                         help="latitude,longitude for the weather, or 'off'")
     args = parser.parse_args()
     if not args.meter:
-        parser.error("set the meter's hostname in config.json or with --meter")
+        parser.error(f"set the meter's hostname in {DATA / 'config.json'} or with --meter")
     if args.interval < 1:
         parser.error("--interval must be at least 1")
 
@@ -371,9 +405,14 @@ def main():
             parser.error("--location must look like 52.10,5.18")
         weather = weather_module.Weather(latitude, longitude)
 
+    # Take the port first: it fails if an older copy is still running and
+    # adding readings, so nothing is copied too early.
+    server = Server((args.host, args.port), None)
+    if args.db == str(DATA / "readings.db"):
+        import_readings()
     store = Store(args.db)
     poller = Poller(f"http://{args.meter}/api/v1/data", args.interval, store)
-    server = Server((args.host, args.port), make_handler(store, poller, weather))
+    server.RequestHandlerClass = make_handler(store, poller, weather)
     poller.start()
     if weather:
         weather.start()

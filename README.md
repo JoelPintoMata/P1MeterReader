@@ -7,7 +7,7 @@ A small web dashboard for the [HomeWizard P1 meter](https://www.homewizard.com/p
 - a comparison with up to three earlier periods
 - the current weather, and how it relates to your gas use and export
 
-It is written in Python with the standard library only, so there is nothing to install besides Python 3.9 or newer.
+It is written in Python with the standard library only, so there is nothing to install besides Python 3.9 or newer. It is written for macOS, Windows and Linux, but has only been tested on macOS.
 
 ## Find your meter's API URL
 
@@ -33,6 +33,7 @@ Use whichever is easiest:
   avahi-browse -rt _hwenergy._tcp
   ```
 
+- **Windows** has no built-in discovery command. Use your router, below.
 - **Your router.** Look for a device called `p1meter-…` in its list of connected devices and note the IP address.
 
 The hostname is the name with `.local` added: `p1meter-AABBCC.local`. An IP address can change. If you use one, reserve it for the meter in your router.
@@ -43,39 +44,58 @@ The hostname is the name with `.local` added: `p1meter-AABBCC.local`. An IP addr
 curl http://p1meter-AABBCC.local/api/v1/data
 ```
 
+In Windows PowerShell, type `curl.exe` instead of `curl`. Opening the address in a browser works too.
+
 You should get one line of JSON that includes `active_power_w` and `total_power_import_kwh`.
 
 | Problem | Likely cause |
 |---|---|
 | The meter answers, but with an error | Local API is still off (step 1) |
-| The host cannot be found | Wrong name, or your system does not resolve `.local` names. Try the IP address |
+| The host cannot be found | Wrong name, or your system does not resolve `.local` names (older Windows versions do not). Try the IP address |
 | No answer at all | Your computer is on another network, such as guest Wi-Fi or a VPN |
 
 This app uses version 1 of the HomeWizard API. HomeWizard recommends version 2 and plans to phase out version 1 at some point. See the [HomeWizard API documentation](https://api-documentation.homewizard.com/docs/getting-started/).
 
 ## Set up
 
+On macOS or Linux:
+
 ```bash
 git clone https://github.com/JoelPintoMata/P1MeterReader.git
 cd P1MeterReader
-cp config.example.json config.json
-cp prices.example.json prices.json
+mkdir -p ~/.p1reader
+cp config.example.json ~/.p1reader/config.json
+cp prices.example.json ~/.p1reader/prices.json
 ```
 
-In `config.json`, set:
+On Windows, in PowerShell:
+
+```powershell
+git clone https://github.com/JoelPintoMata/P1MeterReader.git
+cd P1MeterReader
+mkdir $HOME\.p1reader
+copy config.example.json $HOME\.p1reader\config.json
+copy prices.example.json $HOME\.p1reader\prices.json
+```
+
+`~` below means your home folder, such as `C:\Users\you` on Windows.
+
+In `~/.p1reader/config.json`, set:
 
 - `meter`: the hostname or IP address from above, without `http://`
 - `location`: your latitude and longitude for the weather, such as `"52.10,5.18"`, or `"off"`
 
-In `prices.json`, fill in the rates from your contract (see [Prices](#prices)).
+In `~/.p1reader/prices.json`, fill in the rates from your contract (see [Prices](#prices)).
 
-`config.json`, `prices.json` and `readings.db` stay on your computer. Git ignores them.
+Your settings and readings (`readings.db`) stay in `~/.p1reader`, outside the repository. Versions before 1.7.0 kept them beside the code: the first start copies them over and leaves the old files in place.
 
 ## Start
 
 ```bash
 python3 app.py
 ```
+
+On Windows, use `py app.py`.
 
 Open http://localhost:8321. Stop the app with Ctrl+C. Restart it after changing `config.json`, `app.py` or `weather.py`.
 
@@ -92,7 +112,7 @@ Options on the command line win over `config.json`.
 | `--port` | `8321` | Dashboard port |
 | `--host` | `127.0.0.1` | `0.0.0.0` opens the dashboard to your whole network, without a login |
 | `--location` | from `config.json` | Latitude,longitude for the weather, or `off` |
-| `--db` | `readings.db` | Where readings are stored |
+| `--db` | `~/.p1reader/readings.db` | Where readings are stored |
 
 ## Prices
 
