@@ -1,0 +1,6 @@
+{
+  "import_per_kwh": 0.322,
+  "export_per_kwh": 0.322,
+  "gas_per_m3": 1.738,
+  "note": "Dutch average on 3 Dec 2026, not your contract"
+}

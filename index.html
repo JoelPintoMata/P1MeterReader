@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P1 meter</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f7; --surface: #fcfcfb; --ink: #0b0b0b; --ink2: #52514e; --muted: #898781;
+  --grid: #e1e0d9; --axis: #c3c2b7; --border: rgba(11,11,11,.10);
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,.10);
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1040px; margin: 0 auto; padding: 28px 20px 48px; }
+h1 { font-size: 20px; margin: 0; }
+h2 { font-size: 15px; margin: 0; }
+.status { color: var(--ink2); font-size: 13px; margin: 2px 0 20px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; }
+.now { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 12px; }
+.label { color: var(--ink2); font-size: 13px; }
+.hero { font-size: 52px; font-weight: 600; line-height: 1.1; }
+.value { font-size: 24px; font-weight: 600; margin-top: 4px; }
+.today { border-top: 1px solid var(--grid); margin-top: 10px; padding-top: 8px; }
+.today[hidden] { display: none; }
+.today .label { display: block; }
+.today b { font-size: 20px; font-weight: 600; margin-right: 8px; }
+.sub { color: var(--ink2); font-size: 13px; margin-top: 4px; }
+.ranges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 24px 0 12px; }
+.ranges label { color: var(--ink2); font-size: 13px; margin-left: 12px; }
+.ranges select { font: inherit; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 7px; padding: 6px 8px; }
+#p-totals table { margin-top: 8px; font-size: 14px; }
+#p-totals td small { color: var(--ink2); margin-left: 6px; }
+#p-totals .scroll-x { overflow-x: auto; }
+.ranges button { font: inherit; font-size: 13px; color: var(--ink2); background: none; border: 1px solid var(--border); border-radius: 7px; padding: 6px 12px; cursor: pointer; }
+.ranges button[aria-pressed=true] { background: var(--ink); color: var(--page); border-color: var(--ink); }
+#charts { display: grid; gap: 12px; transition: opacity .15s; }
+#charts.loading { opacity: .55; }
+.head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.legend { display: flex; gap: 14px; color: var(--ink2); font-size: 13px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+.plot { margin-top: 8px; }
+.plot svg { display: block; width: 100%; outline-offset: 4px; }
+.plot text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.empty { color: var(--ink2); padding: 50px 0; text-align: center; }
+details { margin-top: 8px; font-size: 13px; color: var(--ink2); }
+summary { cursor: pointer; }
+.scroll { max-height: 260px; overflow: auto; margin-top: 8px; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--grid); }
+th:first-child, td:first-child { text-align: left; }
+#tip { position: fixed; pointer-events: none; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.14); padding: 8px 10px; font-size: 13px; max-width: 320px; }
+#tip[hidden] { display: none; }
+#tip .when { color: var(--ink2); }
+#tip .row { display: flex; align-items: center; gap: 7px; }
+#tip .row i { width: 12px; height: 2px; }
+#tip .row span { color: var(--ink2); }
+@media (max-width: 760px) { .now { grid-template-columns: 1fr 1fr; } .now .card:first-child { grid-column: 1 / -1; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>P1 meter</h1>
+  <p class="status" id="status" role="status">Connecting…</p>
+  <section class="now" aria-label="Current readings">
+    <div class="card"><div class="label" id="power-label">Power now</div><div class="hero" id="power">–</div><div class="sub" id="phases"></div><div class="sub" id="tariff"></div></div>
+    <div class="card"><div class="label">Imported in total</div><div class="value" id="import">–</div><div class="sub" id="import-eur"></div><div class="today" id="import-today" hidden><span class="label"></span><b></b><span class="sub"></span></div></div>
+    <div class="card"><div class="label">Exported in total</div><div class="value" id="export">–</div><div class="sub" id="export-eur"></div><div class="today" id="export-today" hidden><span class="label"></span><b></b><span class="sub"></span></div></div>
+    <div class="card"><div class="label">Gas in total</div><div class="value" id="gas">–</div><div class="sub" id="gas-eur"></div><div class="today" id="gas-today" hidden><span class="label"></span><b></b><span class="sub"></span></div></div>
+  </section>
+  <p class="status" id="prices" style="margin:8px 0 0"></p>
+  <section class="card" id="weather" hidden style="margin-top:12px">
+    <div class="head"><h2>Weather and your energy</h2><div class="label" id="w-now"></div></div>
+    <ul id="w-list" style="margin:8px 0 0;padding-left:20px"></ul>
+    <div class="sub" id="w-place"></div>
+  </section>
+  <div class="ranges" role="group" aria-label="Time range">
+    <button data-range="1h">Last hour</button><button data-range="24h">24 hours</button>
+    <button data-range="7d">7 days</button><button data-range="30d">30 days</button>
+    <label for="compare">Compare with</label>
+    <select id="compare"><option value="0">Nothing</option><option value="1">Previous period</option><option value="2">Previous 2 periods</option><option value="3">Previous 3 periods</option></select>
+    <label for="unit">Bars in</label>
+    <select id="unit"><option value="use">kWh and m³</option><option value="euro">Euros</option></select>
+  </div>
+  <section id="charts">
+    <div class="card" id="c-totals" hidden><h2>Totals for this period</h2><div id="p-totals"></div></div>
+    <div class="card"><div class="head"><h2>Net power, W (below zero is export)</h2><div class="legend" id="l-power"></div></div><div class="plot" id="p-power"></div></div>
+    <div class="card"><div class="head"><h2 id="h-energy">Electricity, kWh</h2><div class="legend"><span><i style="background:var(--s1)"></i>Import</span><span><i style="background:var(--s2)"></i>Export (drawn below zero)</span><span class="paler" hidden>Paler: earlier periods</span></div></div><div class="plot" id="p-energy"></div></div>
+    <div class="card"><div class="head"><h2 id="h-gas">Gas, m³</h2><div class="legend"><span class="paler" hidden>Paler: earlier periods</span></div></div><div class="plot" id="p-gas"></div></div>
+  </section>
+  <p class="status" id="version" style="margin:20px 0 0" hidden><span></span> · <a href="/changelog" style="color:inherit">Changelog</a></p>
+</main>
+<div id="tip" hidden></div>
+<script>
+const $ = id => document.getElementById(id);
+const fmt = (v, d = 0) => v == null ? "–" : v.toLocaleString("en-GB", { minimumFractionDigits: d, maximumFractionDigits: d });
+const NS = "http://www.w3.org/2000/svg";
+let range = "24h", history = null, request = 0;
+const tablesOpen = {};
+let compare = 0, prices = null, unitChoice = "use";
+// Small amounts need a third decimal to say anything.
+const euroFine = v => v == null ? "–" : (v < 0 ? "−" : "") + "€" + fmt(Math.abs(v), Math.abs(v) < 1 ? 3 : 2);
+const euro = v => v == null ? "–" : (v < 0 ? "−" : "") + "€" + fmt(Math.abs(v), 2);
+const RATE = { import: "import_per_kwh", export: "export_per_kwh", gas: "gas_per_m3" };
+// Opacity of the periods 1, 2 and 3 back.
+const FADE = [.5, .32, .2];
+const back = n => n === 0 ? "This period" : range === "1h" ? `${n} hour${n > 1 ? "s" : ""} earlier` : range === "24h" ? `${n} day${n > 1 ? "s" : ""} earlier` : range === "7d" ? `${n} week${n > 1 ? "s" : ""} earlier` : `${n * 30} days earlier`;
+
+function svg(tag, attrs, parent, text) {
+  const el = document.createElementNS(NS, tag);
+  for (const k in attrs) el.setAttribute(k, attrs[k]);
+  if (text != null) el.textContent = text;
+  if (parent) parent.append(el);
+  return el;
+}
+function html(tag, parent, text, cls) {
+  const el = document.createElement(tag);
+  if (text != null) el.textContent = text;
+  if (cls) el.className = cls;
+  if (parent) parent.append(el);
+  return el;
+}
+function time(t, axis) {
+  const d = new Date(t * 1000);
+  const clock = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: !axis && range === "1h" ? "2-digit" : undefined });
+  const day = d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  if (range === "1h" || range === "24h") return axis ? clock : `${day}, ${clock}`;
+  return axis ? day : `${day}, ${clock}`;
+}
+function bucketName(b) {
+  const day = new Date(b.t * 1000).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+  const clock = t => new Date(t * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return range === "7d" || range === "30d" ? day : `${day}, ${clock(b.t)} to ${clock(b.end)}`;
+}
+function ticks(lo, hi) {
+  if (hi === lo) hi = lo + 1;
+  const raw = (hi - lo) / 4, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map(m => m * mag).find(s => s >= raw);
+  const out = [];
+  for (let i = Math.floor(lo / step + 1e-9); i <= Math.ceil(hi / step - 1e-9); i++) out.push(i * step);
+  return { values: out, digits: Math.max(0, -Math.floor(Math.log10(step) + 1e-9)) };
+}
+function showTip(x, y, when, rows, note) {
+  const tip = $("tip");
+  tip.replaceChildren();
+  html("div", tip, when, "when");
+  for (const [color, value, name, opacity] of rows) {
+    const row = html("div", tip, null, "row");
+    const key = html("i", row);
+    key.style.background = color;
+    key.style.opacity = opacity || 1;
+    html("b", row, value);
+    html("span", row, name);
+  }
+  if (note) html("div", tip, note, "when");
+  tip.hidden = false;
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.max(8, x + 14 + w > innerWidth ? x - w - 14 : x + 14) + "px";
+  tip.style.top = Math.max(8, Math.min(innerHeight - h - 8, y - h / 2)) + "px";
+}
+
+// Shared frame: axes, pointer and keyboard readout, table view.
+function frame(id, name, lo, hi, xTicks, xOf, count, select, columns, rows) {
+  const box = $(id);
+  box.replaceChildren();
+  const W = Math.max(300, box.clientWidth), H = 230, L = 52, R = 14, T = 12, B = 26;
+  const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, height: H, tabindex: 0, role: "img", "aria-label": `${name}. Use the arrow keys to read values.` }, box);
+  const t = ticks(lo, hi), min = t.values[0], max = t.values.at(-1);
+  const y = v => T + (max - v) / (max - min) * (H - T - B);
+  for (const v of t.values) {
+    svg("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: Math.abs(v) < 1e-9 ? "var(--axis)" : "var(--grid)" }, root);
+    svg("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end" }, root, fmt(Math.abs(v) < 1e-9 ? 0 : v, t.digits));
+  }
+  const x = f => L + f * (W - L - R);
+  const every = Math.ceil(xTicks.length / Math.max(2, Math.floor((W - L) / 80)));
+  xTicks.forEach(([f, label], i) => {
+    if (i % every === 0) svg("text", { x: x(f), y: H - 6, "text-anchor": f < .03 ? "start" : f > .97 ? "end" : "middle" }, root, label);
+  });
+  const marks = svg("g", {}, root), hover = svg("g", {}, root);
+  let index = count - 1;
+  const pick = (i, px, py) => {
+    index = i;
+    const r = root.getBoundingClientRect();
+    hover.replaceChildren();
+    select(i, hover, px ?? r.left + x(xOf(i)), py ?? r.top + H / 2);
+  };
+  const clear = () => { hover.replaceChildren(); $("tip").hidden = true; };
+  root.addEventListener("pointermove", e => {
+    const f = (e.clientX - root.getBoundingClientRect().left - L) / (W - L - R);
+    let best = 0;
+    for (let i = 1; i < count; i++) if (Math.abs(xOf(i) - f) < Math.abs(xOf(best) - f)) best = i;
+    pick(best, e.clientX, e.clientY);
+  });
+  root.addEventListener("pointerleave", clear);
+  root.addEventListener("blur", clear);
+  root.addEventListener("keydown", e => {
+    const move = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (move) { e.preventDefault(); pick(Math.max(0, Math.min(count - 1, index + move))); }
+    if (e.key === "Escape") clear();
+  });
+  const details = html("details", box);
+  details.open = !!tablesOpen[id];
+  details.addEventListener("toggle", () => tablesOpen[id] = details.open);
+  html("summary", details, "Show as table");
+  const table = html("table", html("div", details, null, "scroll"));
+  const head = html("tr", html("thead", table));
+  columns.forEach(c => html("th", head, c));
+  const body = html("tbody", table);
+  for (const r of rows) { const tr = html("tr", body); r.forEach(c => html("td", tr, c)); }
+  return { marks, x, y, W, H, L, R, T, B };
+}
+function empty(id, message) { $(id).replaceChildren(); html("div", $(id), message, "empty"); }
+
+function drawPower() {
+  const { power, start, end, step } = history, previous = history.previous || [];
+  const legend = $("l-power");
+  legend.replaceChildren();
+  if (previous.length) [0, ...previous.map((_, i) => i + 1)].forEach(n => {
+    const item = html("span", legend), key = html("i", item);
+    key.style.cssText = `height:2px;vertical-align:middle;background:${n ? "var(--ink)" : "var(--s1)"};opacity:${n ? FADE[n - 1] : 1}`;
+    item.append(back(n));
+  });
+  if (!power.length) return empty("p-power", "No readings in this period yet.");
+  const at = (t, from) => Math.max(0, Math.min(1, (t + step / 2 - from) / (end - start)));
+  const f = p => at(p.t, start);
+  // The point of an earlier period that sits under a current point.
+  const maps = previous.map(h => new Map(h.power.map(p => [Math.round((p.t - h.start) / step), p])));
+  const match = (p, k) => maps[k].get(Math.round((p.t - start) / step));
+  const all = [history, ...previous].flatMap(h => h.power.map(p => p.avg));
+  const xTicks = history.usage.map(b => [(b.t - start) / (end - start), time(b.t, true)]);
+  let c;
+  c = frame("p-power", "Net power in watts", Math.min(0, ...all), Math.max(0, ...all),
+    xTicks, i => f(power[i]), power.length, (i, g, px, py) => {
+      const p = power[i], X = c.x(f(p));
+      svg("line", { x1: X, x2: X, y1: c.T, y2: c.H - c.B, stroke: "var(--axis)" }, g);
+      svg("circle", { cx: X, cy: c.y(p.avg), r: 4, fill: "var(--s1)", stroke: "var(--surface)", "stroke-width": 2 }, g);
+      // Power as a running cost: what one hour at this level costs or earns.
+      const hourly = v => prices ? ` · ${euroFine(v / 1000 * prices[v < 0 ? RATE.export : RATE.import])} per hour` : "";
+      const rows = [["var(--s1)", `${fmt(p.avg)} W${hourly(p.avg)}`, previous.length ? back(0) : step > 10 ? "average" : "net power"]];
+      previous.forEach((_, k) => { const q = match(p, k); rows.push(["var(--ink)", q ? `${fmt(q.avg)} W${hourly(q.avg)}` : "No reading", back(k + 1), FADE[k]]); });
+      showTip(px, py, time(p.t), rows, step > 10 && !previous.length ? `Between ${fmt(p.min)} and ${fmt(p.max)} W` : null);
+    }, ["Time", "Average W", "Lowest W", "Highest W", ...previous.map((_, k) => `${back(k + 1)}, W`)],
+    power.slice(-500).reverse().map(p => [time(p.t), fmt(p.avg), fmt(p.min), fmt(p.max), ...previous.map((_, k) => fmt(match(p, k)?.avg))]));
+  // Break a line where readings are missing.
+  const line = (points, from, n) => {
+    const runs = [];
+    points.forEach((p, i) => (i && p.t - points[i - 1].t <= Math.max(step * 2, 45) ? runs.at(-1) : (runs.push([]), runs.at(-1))).push(p));
+    for (const run of runs) if (run.length > 1) {
+      const x = p => c.x(at(p.t, from));
+      const pts = run.map(p => `${x(p).toFixed(1)},${c.y(p.avg).toFixed(1)}`);
+      if (!n) svg("path", { d: `M${x(run[0])},${c.y(0)}L${pts.join("L")}L${x(run.at(-1))},${c.y(0)}Z`, fill: "var(--s1)", opacity: .1 }, c.marks);
+      svg("path", { d: "M" + pts.join("L"), fill: "none", stroke: n ? "var(--ink)" : "var(--s1)", opacity: n ? FADE[n - 1] : 1, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, c.marks);
+    }
+  };
+  for (let n = previous.length; n > 0; n--) line(previous[n - 1].power, previous[n - 1].start, n);
+  line(power, start, 0);
+  const last = power.at(-1);
+  svg("circle", { cx: c.x(f(last)), cy: c.y(last.avg), r: 4, fill: "var(--s1)", stroke: "var(--surface)", "stroke-width": 2 }, c.marks);
+}
+
+function drawTotals() {
+  const previous = history.previous || [];
+  $("c-totals").hidden = false;
+  document.querySelectorAll(".paler").forEach(el => el.hidden = !previous.length);
+  const box = $("p-totals");
+  box.replaceChildren();
+  const table = html("table", html("div", box, null, "scroll-x")), head = html("tr", html("thead", table)), body = html("tbody", table);
+  ["Period", "Import kWh", "Export kWh", "Gas m³", ...(prices ? ["Net cost"] : [])].forEach(c => html("th", head, c));
+  const stamp = t => new Date(t * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  let partial = false;
+  [history, ...previous].forEach((h, n) => {
+    const tr = html("tr", body), name = html("td", tr, back(n));
+    html("small", name, `${stamp(h.start)} to ${stamp(h.end)}`);
+    const some = Object.values(h.totals).some(v => v != null);
+    if (some && !h.complete) { partial = true; name.append(" *"); }
+    for (const key of ["import", "export", "gas"]) {
+      const v = h.totals[key], now = history.totals[key];
+      const td = html("td", tr, v == null ? "No data" : fmt(v, 2));
+      if (prices && v != null) html("small", td, euro(v * prices[RATE[key]]));
+      // How the current period differs from this one.
+      if (n && v > 0 && now != null && h.complete && history.complete) {
+        const change = Math.round((now - v) / v * 100);
+        html("small", td, change === 0 ? "now the same" : `now ${Math.abs(change)}% ${change > 0 ? "higher" : "lower"}`);
+      }
+    }
+    if (prices) {
+      // A meter without gas has no gas total; the rest still counts.
+      const net = some ? ["import", "export", "gas"].reduce((sum, k) => sum + (h.totals[k] || 0) * prices[RATE[k]] * (k === "export" ? -1 : 1), 0) : null;
+      html("td", tr, net == null ? "No data" : euro(net));
+    }
+  });
+  html("div", box, (prices ? "Net cost is import plus gas, minus export. " : "") + (previous.length ? "Earlier periods stop at the same point as this one, so the totals cover equal time." : "") + (partial ? " * Readings are missing at the start or end, so this total is not exact and no percentage is shown." : ""), "sub");
+}
+
+function drawBars(id, name, series, unit) {
+  const periods = [history, ...(history.previous || [])], many = periods.length > 1;
+  const data = history.usage, n = data.length;
+  const inEuro = unitChoice === "euro" && !!prices;
+  const value = (b, s) => b[s.key] == null ? null : inEuro ? b[s.key] * prices[RATE[s.key]] : b[s.key];
+  const both = (b, s) => `${fmt(b[s.key], 3)} ${unit}${prices ? ` · ${euroFine(b[s.key] * prices[RATE[s.key]])}` : ""}`;
+  if (!periods.some(h => h.usage.some(b => series.some(s => value(b, s) != null)))) return empty(id, "Waiting for a second reading in this period.");
+  const all = periods.flatMap(h => h.usage.flatMap(b => series.map(s => (value(b, s) || 0) * s.sign)));
+  const gapNote = "Includes usage from while the app was not running";
+  let c;
+  c = frame(id, name, Math.min(0, ...all), Math.max(0, ...all),
+    data.map((b, i) => [(i + .5) / n, time(b.t, true)]), i => (i + .5) / n, n, (i, g, px, py) => {
+      const w = (c.W - c.L - c.R) / n;
+      svg("rect", { x: c.x(i / n), y: c.T, width: w, height: c.H - c.T - c.B, fill: "var(--ink)", opacity: .06 }, g);
+      const rows = [], gaps = [];
+      periods.forEach((h, k) => {
+        const b = h.usage[i];
+        if (b.gap) gaps.push(back(k));
+        for (const s of series) if (value(b, s) != null || many)
+          rows.push([s.color, value(b, s) == null ? "No readings" : both(b, s), many ? `${s.name}, ${back(k).toLowerCase()}` : s.name, k ? FADE[k - 1] : 1]);
+      });
+      showTip(px, py, bucketName(data[i]), rows, !rows.length ? "No readings" : gaps.length ? gapNote + (many ? `: ${gaps.join(", ").toLowerCase()}` : "") : null);
+    }, ["Period", ...periods.flatMap((_, k) => series.map(s => `${s.name} ${inEuro ? "€" : unit}${k ? `, ${back(k)}` : ""}`)), "Note"],
+    data.map((b, i) => [bucketName(b), ...periods.flatMap(h => series.map(s => fmt(value(h.usage[i], s), 3))),
+      periods.some(h => h.usage[i].gap) ? "Includes time not recorded" : ""]).reverse());
+  // One slot per period, oldest on the left and the current one on the right.
+  const band = (c.W - c.L - c.R) / n, slot = Math.min(26, (band - 2) / periods.length), w = Math.max(1, slot - (slot > 5 ? 2 : 1));
+  periods.forEach((h, k) => h.usage.forEach((b, i) => series.forEach(s => {
+    const v = value(b, s);
+    if (!v) return;
+    const x = c.x((i + .5) / n) + (periods.length / 2 - k - 1) * slot + (slot - w) / 2;
+    const y0 = c.y(0), y1 = c.y(v * s.sign), bar = Math.abs(y1 - y0);
+    const r = Math.min(4, bar, w / 2), d = y1 < y0 ? 1 : -1;
+    svg("path", { d: `M${x},${y0}V${y1 + d * r}Q${x},${y1} ${x + r},${y1}H${x + w - r}Q${x + w},${y1} ${x + w},${y1 + d * r}V${y0}Z`, fill: s.color, opacity: k ? FADE[k - 1] : 1 }, c.marks);
+  })));
+}
+function draw() {
+  if (!history) return;
+  $("tip").hidden = true;
+  const inEuro = unitChoice === "euro" && !!prices;
+  $("unit").disabled = !prices;
+  $("h-energy").textContent = inEuro ? "Electricity, €" : "Electricity, kWh";
+  $("h-gas").textContent = inEuro ? "Gas, €" : "Gas, m³";
+  drawTotals();
+  drawPower();
+  drawBars("p-energy", "Electricity imported and exported", [
+    { key: "import", name: "Import", sign: 1, color: "var(--s1)" },
+    { key: "export", name: "Export", sign: -1, color: "var(--s2)" }], "kWh");
+  drawBars("p-gas", "Gas used", [{ key: "gas", name: "Gas", sign: 1, color: "var(--s3)" }], "m³");
+}
+async function loadHistory() {
+  const mine = ++request;
+  $("charts").classList.add("loading");
+  try {
+    const response = await fetch(`/api/history?range=${range}&previous=${compare}`);
+    if (!response.ok) throw new Error(response.status);
+    const data = await response.json();
+    if (mine !== request) return;
+    history = data;
+    draw();
+  } catch (e) { /* the status line reports a stopped app */ }
+  finally { if (mine === request) $("charts").classList.remove("loading"); }
+}
+async function loadLatest() {
+  try {
+    const { reading: r, error, interval, version, prices: p, today } = await (await fetch("/api/latest")).json();
+    const before = JSON.stringify(prices);
+    prices = p && !p.error ? p : null;
+    $("prices").textContent = !p ? "" : p.error ? `⚠ ${p.error}` :
+      `Euro amounts use €${fmt(p.import_per_kwh, 3)} per kWh imported, €${fmt(p.export_per_kwh, 3)} per kWh exported and €${fmt(p.gas_per_m3, 3)} per m³ gas${p.note ? ` (${p.note})` : ""}. Change them in prices.json. Fixed costs are not included.`;
+    for (const key of ["import", "export", "gas"]) {
+      const v = r && r[`${key}_${key === "gas" ? "m3" : "kwh"}`];
+      $(`${key}-eur`).textContent = prices && v != null ? `${euro(v * prices[RATE[key]])} at this price` : "";
+    }
+    for (const key of ["import", "export", "gas"]) {
+      const box = $(`${key}-today`), v = today && today[key], amount = `${fmt(v, 3)} ${key === "gas" ? "m³" : "kWh"}`;
+      box.hidden = v == null;
+      if (v == null) continue;
+      const [label, main, rest] = box.children;
+      label.textContent = today.whole ? "Today" : `Today since ${new Date(today.since * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+      main.textContent = prices ? euro(v * prices[RATE[key]]) : amount;
+      rest.textContent = prices ? amount : "";
+    }
+    if (JSON.stringify(prices) !== before) draw();
+    $("version").hidden = !version;
+    $("version").firstElementChild.textContent = `Version ${version}`;
+    if (r) {
+      $("power-label").textContent = r.power_w < 0 ? "Exporting now" : "Importing now";
+      $("power").textContent = r.power_w == null ? "–" : `${fmt(Math.abs(r.power_w))} W`;
+      $("phases").textContent = [r.l1_w, r.l2_w, r.l3_w].map((v, i) => v == null ? null : `L${i + 1} ${fmt(v)} W`).filter(Boolean).join(" · ");
+      $("import").textContent = `${fmt(r.import_kwh, 1)} kWh`;
+      $("export").textContent = `${fmt(r.export_kwh, 1)} kWh`;
+      $("gas").textContent = r.gas_m3 == null ? "None" : `${fmt(r.gas_m3, 1)} m³`;
+      $("tariff").textContent = r.tariff ? `Tariff ${r.tariff} is active` : "";
+    }
+    const seen = r ? `Last reading ${new Date(r.ts * 1000).toLocaleString("en-GB")}` : "No readings yet";
+    $("status").textContent = error ? `⚠ Cannot reach the meter. ${seen}. (${error})` : `${seen}, updated every ${interval} s`;
+  } catch (e) { $("status").textContent = "⚠ The app is not running. Start it again with /usr/bin/python3 app.py"; }
+}
+async function loadWeather() {
+  try {
+    const w = await (await fetch("/api/weather")).json();
+    $("weather").hidden = !w.enabled;
+    if (!w.enabled) return;
+    if (!w.current) { $("w-now").textContent = w.error ? "⚠ Weather is not available" : "Loading…"; return; }
+    const c = w.current;
+    $("w-now").textContent = `${fmt(c.temperature_2m, 1)} °C · ${fmt(c.cloud_cover)}% cloud · ${fmt(c.shortwave_radiation)} W/m² sunlight · wind ${fmt(c.wind_speed_10m)} km/h`;
+    $("w-list").replaceChildren();
+    w.insights.forEach(text => html("li", $("w-list"), text));
+    $("w-place").textContent = `Weather by Open-Meteo.com for ${w.place}. Set the place in config.json.${w.error ? " ⚠ The last update failed, so this may be old." : ""}`;
+  } catch (e) { /* the status line reports a stopped app */ }
+}
+function setRange(value) {
+  range = value;
+  document.querySelectorAll("[data-range]").forEach(b => b.setAttribute("aria-pressed", b.dataset.range === range));
+  loadHistory();
+}
+document.querySelectorAll("[data-range]").forEach(b => b.addEventListener("click", () => setRange(b.dataset.range)));
+$("compare").addEventListener("change", e => { compare = Number(e.target.value); loadHistory(); });
+$("unit").addEventListener("change", e => { unitChoice = e.target.value; draw(); });
+let resizing;
+addEventListener("resize", () => { clearTimeout(resizing); resizing = setTimeout(draw, 150); });
+setRange("24h");
+loadLatest();
+loadWeather();
+setTimeout(loadWeather, 5000);
+setInterval(loadWeather, 60000);
+setInterval(loadLatest, 5000);
+setInterval(() => { if ($("tip").hidden) loadHistory(); }, 30000);
+</script>
+</body>
+</html>

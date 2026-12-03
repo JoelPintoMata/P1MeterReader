@@ -1,0 +1,41 @@
+# Changelog
+
+## 1.6.1 - 2026-12-03
+
+- The meter hostname and weather location moved from the code to `config.json`.
+- Without a `prices.json`, the prices in `prices.example.json` are used.
+
+## 1.6.0 - 2026-12-03
+
+- The totals cards also show today, in euros first and then kWh or m³.
+
+## 1.5.0 - 2026-12-03
+
+- The electricity and gas graphs can show euros instead of kWh and m³ ("Bars in").
+- Tooltips show euros too. For power that is the cost per hour at that level.
+
+## 1.4.0 - 2026-12-03
+
+- Totals in euros, using the prices in `prices.json`.
+- The totals for the selected period are always shown, not only when comparing.
+
+## 1.3.1 - 2026-12-03
+
+- The default weather location changed.
+
+## 1.3.0 - 2026-12-03
+
+- The page shows the app version, with a link to this changelog.
+
+## 1.2.0 - 2026-12-03
+
+- Current weather from Open-Meteo, with insights that relate it to power, gas and export.
+- New option `--location` for the weather.
+
+## 1.1.0 - 2026-12-03
+
+- Compare the selected period with up to three earlier ones, in the graphs and as totals.
+
+## 1.0.0 - 2026-12-03
+
+- Reads the P1 meter, stores the readings and shows graphs of power, import, export and gas.
