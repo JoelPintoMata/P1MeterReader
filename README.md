@@ -252,6 +252,7 @@ The meter sends usage but no prices, so the euro amounts use `prices.json`. Fill
 - Voltage, current and the split per tariff are recorded from version 1.9.0. The power per phase was already stored before that.
 - The failure log comes from the meter's raw telegram, which the app reads once an hour. The counts run since the meter was installed.
 - Version 1.9.0 adds columns to `readings.db` on its first start. Older versions cannot add readings to it afterwards, so back up the file first if you may want to go back.
+- The buttons above a graph switch between power, electricity and gas, and between power, voltage and current per phase. Your browser remembers the choice.
 - The "?" buttons on the page explain what each value, graph and control means.
 - Power is the net flow at the grid connection. Negative means export.
 - The weather comes from [Open-Meteo](https://open-meteo.com/). Only your coordinates, rounded to two decimals, are sent. Links between weather and daily gas or export need 7 full days of readings.

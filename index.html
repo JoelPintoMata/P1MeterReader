@@ -63,6 +63,9 @@ th .help { margin-left: 5px; }
 .ranges button[data-range][aria-pressed=true] { background: var(--ink); color: var(--page); border-color: var(--ink); }
 #charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; transition: opacity .15s; }
 #charts.loading { opacity: .55; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.tabs button { font: inherit; font-size: 13px; color: var(--ink2); background: none; border: 1px solid var(--border); border-radius: 7px; padding: 6px 12px; cursor: pointer; }
+.tabs button[aria-selected=true] { background: var(--ink); color: var(--page); border-color: var(--ink); }
 .head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .legend { display: flex; gap: 14px; color: var(--ink2); font-size: 13px; }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
@@ -132,14 +135,29 @@ th:first-child, td:first-child { text-align: left; }
   </div>
   <section id="charts">
     <div class="card" id="c-totals" hidden><h2 data-help="totals">Totals for this period</h2><div id="p-totals"></div></div>
-    <div class="card"><div class="head"><h2 data-help="net">Net power, W (below zero is export)</h2><div class="legend" id="l-power"></div></div><div class="plot" id="p-power"></div></div>
-    <div class="card"><div class="head"><h2 id="h-energy" data-help="energy">Electricity, kWh</h2><div class="legend"><span><i style="background:var(--s1)"></i>Import</span><span><i style="background:var(--s2)"></i>Export (drawn below zero)</span><span class="paler" hidden>Paler: earlier periods</span></div></div><div class="plot" id="p-energy"></div></div>
-    <div class="card"><div class="head"><h2 id="h-gas" data-help="gasbars">Gas, m³</h2><div class="legend"><span class="paler" hidden>Paler: earlier periods</span></div></div><div class="plot" id="p-gas"></div></div>
-    <div class="card explain">
-      <h2>What are the three phases?</h2>
-      <p>Think of the electricity coming into your home as <b>three separate supply lines</b> instead of one. They are called <b>L1, L2 and L3</b>. In the fuse box, each group of sockets and lamps is connected to one of them. Only big appliances, such as some hobs, heat pumps and car chargers, use two or three at once.</p>
-      <p id="phase-now"></p>
-      <details><summary>Why they differ, and what to look for</summary>
+    <div class="card" data-tabs="usage">
+      <div class="tabs" role="tablist" aria-label="Usage graphs">
+        <button type="button" role="tab" id="tab-power" aria-controls="panel-power" data-tab="power">Power</button>
+        <button type="button" role="tab" id="tab-electricity" aria-controls="panel-electricity" data-tab="electricity">Electricity</button>
+        <button type="button" role="tab" id="tab-gas" aria-controls="panel-gas" data-tab="gas">Gas</button>
+      </div>
+      <div role="tabpanel" id="panel-power" aria-labelledby="tab-power"><div class="head"><h2 data-help="net">Net power, W (below zero is export)</h2><div class="legend" id="l-power"></div></div><div class="plot" id="p-power"></div></div>
+      <div role="tabpanel" id="panel-electricity" aria-labelledby="tab-electricity"><div class="head"><h2 id="h-energy" data-help="energy">Electricity, kWh</h2><div class="legend"><span><i style="background:var(--s1)"></i>Import</span><span><i style="background:var(--s2)"></i>Export (drawn below zero)</span><span class="paler" hidden>Paler: earlier periods</span></div></div><div class="plot" id="p-energy"></div></div>
+      <div role="tabpanel" id="panel-gas" aria-labelledby="tab-gas"><div class="head"><h2 id="h-gas" data-help="gasbars">Gas, m³</h2><div class="legend"><span class="paler" hidden>Paler: earlier periods</span></div></div><div class="plot" id="p-gas"></div></div>
+    </div>
+    <div class="card" data-tabs="phases">
+      <div class="tabs" role="tablist" aria-label="Graphs per phase">
+        <button type="button" role="tab" id="tab-phase-power" aria-controls="panel-phase-power" data-tab="phase-power">Power per phase</button>
+        <button type="button" role="tab" id="tab-phase-volts" aria-controls="panel-phase-volts" data-tab="phase-volts">Voltage</button>
+        <button type="button" role="tab" id="tab-phase-amps" aria-controls="panel-phase-amps" data-tab="phase-amps">Current</button>
+      </div>
+      <div role="tabpanel" id="panel-phase-power" aria-labelledby="tab-phase-power"><div class="head"><h2 data-help="phases">Power per phase, W (below zero is export)</h2><div class="legend phases"></div></div><div class="plot" id="p-phases"></div></div>
+      <div role="tabpanel" id="panel-phase-volts" aria-labelledby="tab-phase-volts"><div class="head"><h2 data-help="volts">Voltage per phase, V</h2><div class="legend phases"></div></div><div class="plot" id="p-volts"></div><div class="sub" id="volts-note"></div></div>
+      <div role="tabpanel" id="panel-phase-amps" aria-labelledby="tab-phase-amps"><div class="head"><h2 data-help="amps">Current per phase, A</h2><div class="legend phases"></div></div><div class="plot" id="p-amps"></div></div>
+      <div class="explain">
+        <p id="phase-now"></p>
+        <details><summary>What are the three phases, and what to look for</summary>
+          <p>Think of the electricity coming into your home as <b>three separate supply lines</b> instead of one. They are called <b>L1, L2 and L3</b>. In the fuse box, each group of sockets and lamps is connected to one of them. Only big appliances, such as some hobs, heat pumps and car chargers, use two or three at once.</p>
         <ul>
           <li><b>Differences are normal.</b> If the fridge and the router are on L2, L2 is busy while L1 and L3 do almost nothing. Turn on the kettle and one line jumps by about 2,000 W: that tells you which phase the kitchen is on.</li>
           <li><b>It does not matter for your bill.</b> Dutch meters add the three lines together. That sum is the “Net power” graph.</li>
@@ -147,11 +165,9 @@ th:first-child, td:first-child { text-align: left; }
           <li><b>Look out for one line that is always much higher.</b> Each line has its own main fuse, often 25 A, which is about 5,750 W. If one line gets close to that while the others are idle, the fuse can blow. An electrician can move a group to another line.</li>
           <li><b>Voltage</b> is the pressure on each line, about 230 V. <b>Current</b>, in amperes, is how much flows through it. Power is roughly voltage times current.</li>
         </ul>
-      </details>
+        </details>
+      </div>
     </div>
-    <div class="card"><div class="head"><h2 data-help="phases">Power per phase, W (below zero is export)</h2><div class="legend phases"></div></div><div class="plot" id="p-phases"></div></div>
-    <div class="card"><div class="head"><h2 data-help="volts">Voltage per phase, V</h2><div class="legend phases"></div></div><div class="plot" id="p-volts"></div><div class="sub" id="volts-note"></div></div>
-    <div class="card"><div class="head"><h2 data-help="amps">Current per phase, A</h2><div class="legend phases"></div></div><div class="plot" id="p-amps"></div></div>
   </section>
   <section class="card" id="alerts" hidden style="margin-top:12px">
     <h2 data-help="alerts">Alerts</h2>
@@ -245,7 +261,7 @@ function showTip(x, y, when, rows, note) {
 // Explanations behind the "?" buttons.
 const HELP = {
   power: ["Power now", "What your home takes from the grid at this moment, or delivers to it when it says \u201cExporting\u201d. With solar panels, your real consumption is higher than this, because the meter does not see what your panels supply directly."],
-  phases: ["Phases L1, L2 and L3", "Electricity enters your home over three separate lines. Each group in your fuse box is on one of them, so it is normal that they differ. The bill uses the sum. There is a longer explanation above the graphs per phase."],
+  phases: ["Phases L1, L2 and L3", "Electricity enters your home over three separate lines. Each group in your fuse box is on one of them, so it is normal that they differ. The bill uses the sum. There is a longer explanation below the graphs per phase."],
   heating: ["Gas per degree below 18 °C", "Gas used on full days, divided by how many degrees the average outdoor temperature was below 18 °C. A lower number means less gas for the same cold. Days that average above 15 °C are left out of the bars, because the number says little then."],
   summary: ["Daily and weekly summary", "Full days only, from midnight to midnight, so today is not included. An asterisk means that readings are missing at the start or end."],
   csv: ["Download", "CSV files for Excel or Numbers, for the time range you selected. Totals has one line per bar in the graphs, with euro estimates. All readings has every stored reading and can be large for 30 days."],
@@ -511,7 +527,8 @@ function drawPhases(id, name, keys, unit, digits, fromZero) {
     let d = "", last = null;
     for (const p of power) {
       if (p[k] == null) { last = null; continue; }
-      d += `${last && p.t - last.t <= Math.max(step * 2, 45) ? "L" : "M"}${c.x(f(p)).toFixed(1)},${c.y(p[k]).toFixed(1)}`;
+      // h0 makes a point without neighbours visible as a dot.
+      d += last && p.t - last.t <= Math.max(step * 2, 45) ? `L${c.x(f(p)).toFixed(1)},${c.y(p[k]).toFixed(1)}` : `M${c.x(f(p)).toFixed(1)},${c.y(p[k]).toFixed(1)}h0`;
       last = p;
     }
     svg("path", { d, fill: "none", stroke: PHASE_COLORS[n], "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, c.marks);
@@ -662,6 +679,35 @@ function showAlerts(a) {
     html("td", tr, item.text);
   }
 }
+// Panels with buttons on top. The chosen graph is remembered in this browser.
+function selectTab(group, key, focus) {
+  for (const tab of group.querySelectorAll("[data-tab]")) {
+    const on = tab.dataset.tab === key;
+    tab.setAttribute("aria-selected", on);
+    tab.tabIndex = on ? 0 : -1;
+    $(`panel-${tab.dataset.tab}`).hidden = !on;
+    if (on && focus) tab.focus();
+  }
+  try { localStorage.setItem(`tab-${group.dataset.tabs}`, key); } catch (e) { /* not available */ }
+}
+function setUpTabs() {
+  for (const group of document.querySelectorAll("[data-tabs]")) {
+    const keys = [...group.querySelectorAll("[data-tab]")].map(t => t.dataset.tab);
+    // Hidden graphs have no width, so draw again once one is visible.
+    const choose = (key, focus) => { selectTab(group, key, focus); draw(); };
+    for (const tab of group.querySelectorAll("[data-tab]")) {
+      tab.addEventListener("click", () => choose(tab.dataset.tab));
+      tab.addEventListener("keydown", e => {
+        const i = keys.indexOf(tab.dataset.tab), n = keys.length;
+        const to = { ArrowRight: (i + 1) % n, ArrowLeft: (i + n - 1) % n, Home: 0, End: n - 1 }[e.key];
+        if (to != null) { e.preventDefault(); choose(keys[to], true); }
+      });
+    }
+    let saved = null;
+    try { saved = localStorage.getItem(`tab-${group.dataset.tabs}`); } catch (e) { /* not available */ }
+    selectTab(group, keys.includes(saved) ? saved : keys[0]);
+  }
+}
 function draw() {
   if (!history) return;
   $("tip").hidden = true;
@@ -758,6 +804,7 @@ $("unit").addEventListener("change", e => { unitChoice = e.target.value; draw();
 let resizing;
 addEventListener("resize", () => { clearTimeout(resizing); resizing = setTimeout(() => { draw(); if (heating) drawHeating(heating); }, 150); });
 addHelp();
+setUpTabs();
 setRange("24h");
 loadLatest();
 loadWeather();

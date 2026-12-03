@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.13.0 - 2026-12-03
+
+- Less scrolling: power, electricity and gas share one panel with buttons on top, and so do the three graphs per phase. Your choice is remembered.
+
 ## 1.12.0 - 2026-12-03
 
 - "How well does your home hold heat?": gas use per degree below 18 °C, with the trend, a monthly table and a plain explanation.
