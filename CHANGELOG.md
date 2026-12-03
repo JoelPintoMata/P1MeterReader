@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.12.0 - 2026-12-03
+
+- "How well does your home hold heat?": gas use per degree below 18 °C, with the trend, a monthly table and a plain explanation.
+- Daily average temperatures are kept in `readings.db`, so the trend can span winters.
+
 ## 1.11.0 - 2026-12-03
 
 - Daily and weekly summary, with euros, usage and the highest 15 minutes.

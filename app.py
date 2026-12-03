@@ -18,7 +18,7 @@ import sqlite3
 import threading
 import time
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -159,6 +159,7 @@ class Store:
                 if column not in present:
                     db.execute(f"ALTER TABLE readings ADD COLUMN {column} REAL")
             db.execute("CREATE TABLE IF NOT EXISTS alerts (id INTEGER PRIMARY KEY, ts INTEGER, kind TEXT, text TEXT)")
+            db.execute("CREATE TABLE IF NOT EXISTS temperatures (place TEXT, day TEXT, temp REAL, PRIMARY KEY (place, day))")
         db.close()
 
     def connect(self):
@@ -174,6 +175,24 @@ class Store:
             with db:
                 db.execute(f"INSERT OR REPLACE INTO readings (ts, {', '.join(FIELDS)}) VALUES ({marks})",
                            [ts, *values])
+        finally:
+            db.close()
+
+    def save_temperatures(self, place, days):
+        """Keep daily averages, because the weather service only looks back three months here."""
+        db = self.connect()
+        try:
+            with db:
+                db.executemany("INSERT OR REPLACE INTO temperatures VALUES (?, ?, ?)",
+                               [(place, day.isoformat(), temp) for day, temp in days.items()])
+        finally:
+            db.close()
+
+    def temperatures(self, place):
+        db = self.connect()
+        try:
+            return {date.fromisoformat(r["day"]): r["temp"]
+                    for r in db.execute("SELECT day, temp FROM temperatures WHERE place = ?", (place,))}
         finally:
             db.close()
 
@@ -307,11 +326,14 @@ class Store:
             "whole": whole,
         }
 
-    def full_days(self, now, max_gap):
+    def full_days(self, now, max_gap, count=30):
         """Usage of each finished day with readings close to both midnights."""
-        edges, days = bucket_edges("30d", now)[:-1], {}
+        midnight, days = datetime.fromtimestamp(now).replace(hour=0, minute=0, second=0, microsecond=0), {}
+        edges = [int((midnight - timedelta(days=n)).timestamp()) for n in range(count - 1, -1, -1)]
         db = self.connect()
         try:
+            oldest = db.execute("SELECT MIN(ts) FROM readings").fetchone()[0]
+            edges = [e for e in edges if oldest is not None and e >= oldest - 86400]
             at = [db.execute("SELECT * FROM readings WHERE ts <= ? ORDER BY ts DESC LIMIT 1", (e,)).fetchone()
                   for e in edges]
         finally:
@@ -510,6 +532,14 @@ def make_handler(store, poller, weather):
                         "current": weather.data["current"],
                         "insights": weather_module.insights(weather, store.latest(), days, now),
                     })
+            elif url.path == "/api/heating":
+                if not weather:
+                    self.reply_json({"enabled": False})
+                else:
+                    now = int(time.time())
+                    days = store.full_days(now, max(120, poller.interval * 4), 731)
+                    self.reply_json({"enabled": True, **weather_module.heating(
+                        days, store.temperatures(weather.place), datetime.fromtimestamp(now).date())})
             elif url.path == "/api/summary":
                 self.reply_json(store.summary(int(time.time()), max(120, poller.interval * 4)))
             elif url.path == "/api/home-assistant":
@@ -616,6 +646,11 @@ def main():
     if args.db == str(DATA / "readings.db"):
         import_readings()
     store = Store(args.db)
+    if weather:
+        def keep_temperatures():
+            today = date.today()
+            store.save_temperatures(weather.place, {d: v["temp"] for d, v in weather.days().items() if d < today})
+        weather.on_data = keep_temperatures
     try:
         alerts = Alerts(store, config.get("alerts") or {}, time.time())
     except (TypeError, ValueError, AttributeError) as exc:

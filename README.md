@@ -9,6 +9,7 @@ A small web dashboard for the [HomeWizard P1 meter](https://www.homewizard.com/p
 - the highest 15 minutes of import, worked out from the readings
 - a daily and weekly summary, alerts, and CSV download
 - power quality: failures, the log of long failures, voltage dips and voltage peaks
+- how well your home holds heat: gas use per degree below 18 °C
 - the current weather, and how it relates to your gas use and export
 
 It is written in Python with the standard library only, so there is nothing to install besides Python 3.9 or newer. It is written for macOS, Windows and Linux, but has only been tested on macOS.
@@ -168,6 +169,15 @@ Then open `http://<your computer's IP address>:8321` on the other device. To fin
 If your firewall asks whether to allow incoming connections, allow them for Docker or Python. On Windows, allow private networks only.
 
 **There is no login.** Everyone on the network can see your usage, which also shows when you are home. Only do this on a network you trust, and never forward the port in your router to the internet.
+
+## Heating insight
+
+For each full day, the app takes the average outdoor temperature from Open-Meteo for your `location`, and counts how many degrees it was below 18 °C. Gas used divided by those degrees gives the gas per degree (per degree-day). A lower number means less gas for the same cold.
+
+- The number for the last 7 days needs at least 3 full days of gas readings, with an average temperature of about 15 °C or lower.
+- After 14 days with enough variation in temperature, the app also tries to separate heating from hot water and cooking, and estimates how much more heat your home needs per degree. That estimate assumes 8.8 kWh of useful heat per m³ of gas.
+- Wind, sun, absence and the thermostat also move the number, so compare weeks and months, not single days.
+- Temperatures are kept from the first start with a `location`, plus roughly the two months before that. If you change `location`, the app starts a new series.
 
 ## Alerts
 

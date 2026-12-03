@@ -3,7 +3,7 @@ import json
 import threading
 import time
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timedelta
 
 MIN_DAYS = 7  # full days of readings needed before looking for a pattern
 
@@ -17,9 +17,10 @@ class Weather(threading.Thread):
             f"?latitude={latitude:.2f}&longitude={longitude:.2f}"
             "&current=temperature_2m,cloud_cover,shortwave_radiation,wind_speed_10m"
             "&hourly=temperature_2m,shortwave_radiation"
-            "&past_days=31&forecast_days=2&timeformat=unixtime&timezone=auto"
+            "&past_days=92&forecast_days=2&timeformat=unixtime&timezone=auto"
         )
         self.data = None
+        self.on_data = None  # called after each successful update
         self.error = None
 
     def run(self):
@@ -28,6 +29,8 @@ class Weather(threading.Thread):
                 with urllib.request.urlopen(self.url, timeout=20) as response:
                     self.data = json.load(response)
                 self.error = None
+                if self.on_data:
+                    self.on_data()
             except Exception as exc:  # the dashboard works without weather
                 self.error = str(exc) or type(exc).__name__
             time.sleep(120 if self.error else 900)
@@ -55,6 +58,67 @@ def fit(pairs):
         return None
     sxy = sum((x - mx) * (y - my) for x, y in pairs)
     return sxy / sxx, sxy / (sxx * syy) ** 0.5
+
+
+BASE = 18  # °C; above this, a home is assumed to need no heating
+MIN_HEATING_DAYS = 3
+USEFUL_KWH = 8.8  # heat from burning a cubic metre of Dutch natural gas, roughly
+
+
+def heating(usage, temperatures, today):
+    """Gas per degree-day: gas divided by the degrees the day was below 18 °C.
+
+    usage is date -> {"gas": m³} for full days, temperatures is date -> °C."""
+    known = {}
+    for day, use in usage.items():
+        if use["gas"] is not None and day in temperatures:
+            known[day] = {"gas": use["gas"], "temp": temperatures[day], "degrees": max(0.0, BASE - temperatures[day])}
+
+    def ratio(days):
+        days = [known[d] for d in days if d in known]
+        degrees = sum(d["degrees"] for d in days)
+        if len(days) < MIN_HEATING_DAYS or degrees < 3 * len(days):
+            return None  # too few days, or too mild to say anything about heating
+        return {"value": sum(d["gas"] for d in days) / degrees, "days": len(days),
+                "temp": sum(d["temp"] for d in days) / len(days)}
+
+    def back(first, last):
+        return [today - timedelta(days=n) for n in range(first, last + 1)]
+
+    result = {"days_known": len(known), "days_needed": MIN_HEATING_DAYS, "days": [], "months": [], "fit": None,
+              "last7": ratio(back(1, 7)), "previous7": ratio(back(8, 14))}
+    recent = [d for d in back(1, 30) if d in known]
+    if recent:
+        day = min(recent)
+        while day < today:
+            item = known.get(day)
+            rolling = ratio([day - timedelta(days=n) for n in range(7)])
+            result["days"].append({
+                "date": day.isoformat(), "gas": item and item["gas"], "temp": item and item["temp"],
+                "value": item["gas"] / item["degrees"] if item and item["degrees"] >= 3 else None,
+                "rolling": rolling and rolling["value"],
+            })
+            day += timedelta(days=1)
+
+    months = {}
+    for day in known:
+        months.setdefault((day.year, day.month), []).append(day)
+    for (year, month), days in sorted(months.items(), reverse=True):
+        value = ratio(days) if len(days) >= 7 else None
+        if value:
+            result["months"].append({"month": f"{year}-{month:02d}", **value})
+
+    # Separate heating from hot water and cooking: the slope is the gas that
+    # comes with each degree, the rest is used whatever the weather.
+    pairs = [(known[d]["degrees"], known[d]["gas"]) for d in back(1, 60) if d in known and known[d]["degrees"] > 0]
+    if len(pairs) >= 14 and max(x for x, _ in pairs) - min(x for x, _ in pairs) >= 4:
+        line = fit(pairs)
+        if line and line[1] >= 0.6 and line[0] > 0:
+            slope = line[0]
+            base = sum(y for _, y in pairs) / len(pairs) - slope * sum(x for x, _ in pairs) / len(pairs)
+            result["fit"] = {"slope": slope, "base": max(0.0, base), "days": len(pairs),
+                             "watts": slope * USEFUL_KWH * 1000 / 24}
+    return result
 
 
 def insights(weather, reading, full_days, now):

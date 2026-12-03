@@ -102,6 +102,21 @@ th:first-child, td:first-child { text-align: left; }
     <ul id="w-list" style="margin:8px 0 0;padding-left:20px"></ul>
     <div class="sub" id="w-place"></div>
   </section>
+  <section class="card explain" id="heating" hidden style="margin-top:12px">
+    <div class="head"><h2 data-help="heating">How well does your home hold heat?</h2><div class="legend" id="h-legend" hidden><span><i style="background:var(--s3);opacity:.45"></i>One day</span><span><i style="background:var(--ink);height:2px;vertical-align:middle"></i>Average over 7 days</span></div></div>
+    <div id="h-text"></div>
+    <div class="plot" id="p-heating"></div>
+    <div id="h-months"></div>
+    <details><summary>What this number means</summary>
+      <ul>
+        <li><b>The idea:</b> the colder it is outside, the more heat leaks out and the more gas you burn to replace it. Dividing the gas by how cold it was gives a number you can compare between cold and mild weeks.</li>
+        <li><b>The sum:</b> a day that averages 8 °C is 10 degrees below 18 °C. If you used 4 m³ that day, that is 0.40 m³ per degree. 18 °C is the usual starting point, because sun, people and appliances warm the home the rest of the way.</li>
+        <li><b>Lower is better.</b> If it drops after insulating, fixing draughts or turning the thermostat down, that worked. If it rises, look for an open vent or window, a higher thermostat or a boiler that needs attention.</li>
+        <li><b>Compare with yourself,</b> not with the neighbours: a bigger home has a higher number even if it is well insulated.</li>
+        <li><b>It is an estimate.</b> Wind, sun, being away, and gas for showers and cooking all move it. Look at the 7-day line, not at single days. Heat from a heat pump, stove or electric heater is not counted.</li>
+      </ul>
+    </details>
+  </section>
   <section class="card" id="summary" style="margin-top:12px">
     <h2 data-help="summary">Daily and weekly summary</h2>
     <div id="s-table" style="overflow-x:auto"></div>
@@ -231,6 +246,7 @@ function showTip(x, y, when, rows, note) {
 const HELP = {
   power: ["Power now", "What your home takes from the grid at this moment, or delivers to it when it says \u201cExporting\u201d. With solar panels, your real consumption is higher than this, because the meter does not see what your panels supply directly."],
   phases: ["Phases L1, L2 and L3", "Electricity enters your home over three separate lines. Each group in your fuse box is on one of them, so it is normal that they differ. The bill uses the sum. There is a longer explanation above the graphs per phase."],
+  heating: ["Gas per degree below 18 °C", "Gas used on full days, divided by how many degrees the average outdoor temperature was below 18 °C. A lower number means less gas for the same cold. Days that average above 15 °C are left out of the bars, because the number says little then."],
   summary: ["Daily and weekly summary", "Full days only, from midnight to midnight, so today is not included. An asterisk means that readings are missing at the start or end."],
   csv: ["Download", "CSV files for Excel or Numbers, for the time range you selected. Totals has one line per bar in the graphs, with euro estimates. All readings has every stored reading and can be large for 30 days."],
   alerts: ["Alerts", "Warns when you import a lot for 5 minutes, or when the meter stops answering. Change the limits in config.json. With an address there, alerts are also sent to your phone or another service."],
@@ -542,6 +558,69 @@ function phaseNow(r) {
     ? (Math.min(...watts) > -50 ? "All three are nearly idle." : `L${watts.indexOf(Math.min(...watts)) + 1} is sending the most power out, and no line uses much.`) :
     `L${top + 1} is the busiest. At ${fmt(watts[top])} W it uses about ${fmt(Math.max(1, watts[top] / 57.5))}% of what a 25 A fuse allows.`);
 }
+function drawHeating(h) {
+  const box = $("h-text"), days = h.days;
+  box.replaceChildren();
+  $("h-months").replaceChildren();
+  $("p-heating").replaceChildren();
+  const number = v => `${fmt(v, 2)} m³`;
+  const enough = h.last7 || days.some(d => d.rolling != null);
+  if (h.last7) {
+    html("div", box, `${number(h.last7.value)} per degree`, "value");
+    html("p", box, `For every degree that a day averaged below 18 °C, you used about ${number(h.last7.value)} of gas. This is over ${h.last7.days} of the last 7 full days, at ${fmt(h.last7.temp, 1)} °C on average.`);
+  } else {
+    html("p", box, h.days_known < h.days_needed
+      ? `This needs at least ${h.days_needed} full days of readings with gas. You have ${h.days_known} so far.`
+      : "There were too few days with readings, or it was too mild, to say anything about the last 7 days.");
+  }
+  if (h.last7 && h.previous7) {
+    const change = Math.round((h.last7.value / h.previous7.value - 1) * 100);
+    html("p", box, `The 7 days before: ${number(h.previous7.value)} per degree. ` + (Math.abs(change) < 10
+      ? "That is about the same: differences under 10% are usually wind, sun or habits."
+      : change < 0 ? `That is ${-change}% less gas for the same cold.` : `That is ${change}% more gas for the same cold. Wind, a higher thermostat, or an open window or vent can explain it.`));
+  }
+  if (h.fit) html("p", box, `Without hot water and cooking: about ${number(h.fit.slope)} per degree for heating, plus ${number(h.fit.base)} a day whatever the weather (over ${h.fit.days} days). Roughly, your home needs ${fmt(Math.round(h.fit.watts / 10) * 10)} W more heat for each degree it gets colder outside.`);
+  $("h-legend").hidden = !enough;
+  if (!enough) return;
+  const n = days.length, label = d => new Date(d.date + "T12:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  const all = days.flatMap(d => [d.value, d.rolling]).filter(v => v != null);
+  let c;
+  c = frame("p-heating", "Gas per degree below 18 °C, per day", 0, Math.max(...all), days.map((d, i) => [(i + .5) / n, label(d)]), i => (i + .5) / n, n, (i, g, px, py) => {
+    const d = days[i], w = (c.W - c.L - c.R) / n;
+    svg("rect", { x: c.x(i / n), y: c.T, width: w, height: c.H - c.T - c.B, fill: "var(--ink)", opacity: .06 }, g);
+    const rows = [];
+    if (d.value != null) rows.push(["var(--s3)", `${fmt(d.value, 2)} m³ per degree`, "this day", .45]);
+    if (d.rolling != null) rows.push(["var(--ink)", `${fmt(d.rolling, 2)} m³ per degree`, "7-day average"]);
+    showTip(px, py, label(d), rows, d.gas == null ? "No full day of readings" : `${fmt(d.gas, 2)} m³ of gas at ${fmt(d.temp, 1)} °C` + (d.value == null ? ". Too mild for a number." : ""));
+  }, ["Day", "m³ per degree", "7-day average", "Gas m³", "Average °C"],
+  [...days].reverse().map(d => [label(d), fmt(d.value, 2), fmt(d.rolling, 2), fmt(d.gas, 2), fmt(d.temp, 1)]));
+  const w = Math.min(24, (c.W - c.L - c.R) / n - 2);
+  let path = "", open = false;
+  days.forEach((d, i) => {
+    const x = c.x((i + .5) / n);
+    if (d.value) svg("rect", { x: x - w / 2, y: c.y(d.value), width: w, height: c.y(0) - c.y(d.value), rx: 2, fill: "var(--s3)", opacity: .45 }, c.marks);
+    if (d.rolling != null) path += `${open ? "L" : "M"}${x},${c.y(d.rolling)}`;
+    open = d.rolling != null;
+  });
+  svg("path", { d: path, fill: "none", stroke: "var(--ink)", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, c.marks);
+  if (h.months.length) {
+    const table = html("table", $("h-months"), null, "plain"), head = html("tr", html("thead", table)), body = html("tbody", table);
+    ["Month", "m³ per degree", "Full days", "Average °C"].forEach(t => html("th", head, t));
+    for (const m of h.months) {
+      const tr = html("tr", body);
+      [new Date(m.month + "-15T12:00").toLocaleDateString("en-GB", { month: "long", year: "numeric" }), fmt(m.value, 2), fmt(m.days), fmt(m.temp, 1)].forEach(t => html("td", tr, t));
+    }
+  }
+}
+let heating = null;
+async function loadHeating() {
+  try {
+    const h = await (await fetch("/api/heating")).json();
+    $("heating").hidden = !h.enabled;
+    heating = h.enabled ? h : null;
+    if (heating && $("tip").hidden) drawHeating(heating);
+  } catch (e) { /* the status line reports a stopped app */ }
+}
 async function loadSummary() {
   try {
     const rows = await (await fetch("/api/summary")).json();
@@ -677,7 +756,7 @@ document.querySelectorAll("[data-range]").forEach(b => b.addEventListener("click
 $("compare").addEventListener("change", e => { compare = Number(e.target.value); loadHistory(); });
 $("unit").addEventListener("change", e => { unitChoice = e.target.value; draw(); });
 let resizing;
-addEventListener("resize", () => { clearTimeout(resizing); resizing = setTimeout(draw, 150); });
+addEventListener("resize", () => { clearTimeout(resizing); resizing = setTimeout(() => { draw(); if (heating) drawHeating(heating); }, 150); });
 addHelp();
 setRange("24h");
 loadLatest();
@@ -685,6 +764,9 @@ loadWeather();
 setTimeout(loadWeather, 5000);
 loadSummary();
 setInterval(loadSummary, 300000);
+loadHeating();
+setTimeout(loadHeating, 8000);
+setInterval(loadHeating, 600000);
 setInterval(loadWeather, 60000);
 setInterval(loadLatest, 5000);
 setInterval(() => { if ($("tip").hidden) loadHistory(); }, 30000);
