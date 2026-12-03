@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.0 - 2026-12-03
+
+- The app can run in Docker, with a `Dockerfile` and `compose.yaml`.
+- The meter address can also come from the environment variable `P1_METER`.
+
 ## 1.7.0 - 2026-12-03
 
 - Settings and readings now live in `~/.p1reader`. Existing files are copied there on the first start.

@@ -2,6 +2,7 @@
 config.json
 prices.json
 readings.db*
+.env
 
 __pycache__/
 .DS_Store

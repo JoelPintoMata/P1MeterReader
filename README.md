@@ -101,9 +101,35 @@ Open http://localhost:8321. Stop the app with Ctrl+C. Restart it after changing 
 
 On a Mac, if `python3` cannot find the `.local` name, try `/usr/bin/python3 app.py` or use the IP address.
 
+## Run in Docker
+
+Do the [set up](#set-up) first: the container uses the same `~/.p1reader` folder for settings and readings. Stop the app if it is already running, because the two must not write to the same readings. Then:
+
+```bash
+docker compose up -d --build
+```
+
+Open http://localhost:8321. The container starts again by itself when Docker starts. After an update, run the same command again.
+
+| Task | Command |
+|---|---|
+| See the log | `docker compose logs -f` |
+| Stop | `docker compose down` |
+
+Containers often cannot look up `.local` names. It worked in Docker Desktop on a Mac, but if the log says the meter cannot be read, copy `.env.example` to `.env` and set `P1_METER` to the meter's IP address. You can also set these in `.env`:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `P1_METER` | from `config.json` | Meter hostname or IP address |
+| `TZ` | `Europe/Amsterdam` | Time zone, which decides when a day starts |
+| `P1_PORT` | `8321` | Port on your computer |
+| `P1_DATA` | `~/.p1reader` | Folder with settings and readings |
+
+On Linux the container runs as root, so the readings file will belong to root. Add `user: "1000:1000"` (your own ids) to the service in `compose.yaml` to avoid that.
+
 ## Options
 
-Options on the command line win over `config.json`.
+Options on the command line win over `config.json`. For the meter, the environment variable `P1_METER` sits in between.
 
 | Option | Default | Meaning |
 |---|---|---|

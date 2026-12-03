@@ -1,0 +1,15 @@
+services:
+  p1reader:
+    build: .
+    restart: unless-stopped
+    ports:
+      # Only reachable from this computer. Drop 127.0.0.1: to open it to your
+      # network, without a login.
+      - "127.0.0.1:${P1_PORT:-8321}:8321"
+    environment:
+      # The meter's IP address. Containers often cannot look up .local names.
+      P1_METER: ${P1_METER:-}
+      # Decides when a day starts.
+      TZ: ${TZ:-Europe/Amsterdam}
+    volumes:
+      - "${P1_DATA:-~/.p1reader}:/data/.p1reader"

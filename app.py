@@ -384,7 +384,7 @@ def main():
         config = read_config()
     except ValueError as exc:
         parser.error(f"config.json is not valid JSON: {exc}")
-    parser.add_argument("--meter", default=config.get("meter"), help="meter hostname or IP address")
+    parser.add_argument("--meter", default=os.environ.get("P1_METER") or config.get("meter"), help="meter hostname or IP address")
     parser.add_argument("--interval", type=int, default=10, help="seconds between readings")
     parser.add_argument("--host", default="127.0.0.1", help="use 0.0.0.0 to open it to your network")
     parser.add_argument("--port", type=int, default=8321)
@@ -393,7 +393,7 @@ def main():
                         help="latitude,longitude for the weather, or 'off'")
     args = parser.parse_args()
     if not args.meter:
-        parser.error(f"set the meter's hostname in {DATA / 'config.json'} or with --meter")
+        parser.error(f"set the meter's hostname in {DATA / 'config.json'}, P1_METER or --meter")
     if args.interval < 1:
         parser.error("--interval must be at least 1")
 
