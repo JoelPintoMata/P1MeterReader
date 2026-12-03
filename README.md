@@ -1,30 +1,91 @@
-# P1 meter dashboard
+# P1MeterReader
 
-Reads a HomeWizard P1 meter every 10 seconds, stores the readings in `readings.db` and shows graphs of power, electricity import/export and gas. Nothing needs installing.
+A small web dashboard for the [HomeWizard P1 meter](https://www.homewizard.com/p1-meter/). It reads the meter over your own network, stores the readings on your computer and shows:
+
+- current power, meter totals and today's totals, in euros and in kWh or m³
+- graphs of net power, electricity import and export, and gas for the last hour, 24 hours, 7 days or 30 days
+- a comparison with up to three earlier periods
+- the current weather, and how it relates to your gas use and export
+
+It is written in Python with the standard library only, so there is nothing to install besides Python 3.9 or newer.
+
+## Find your meter's API URL
+
+The address the app reads is `http://<meter>/api/v1/data`, where `<meter>` is the meter's hostname or IP address. It only works on the network the meter is connected to.
+
+### 1. Turn on the local API
+
+In the HomeWizard app, go to **Settings → Meters → your meter** and turn on **Local API**.
+
+### 2. Find the hostname or IP address
+
+Use whichever is easiest:
+
+- **Network discovery on a Mac.** Run this and stop it with Ctrl+C. The last column shows the name, such as `p1meter-AABBCC`.
+
+  ```bash
+  dns-sd -B _hwenergy._tcp local
+  ```
+
+- **Network discovery on Linux**, with Avahi installed:
+
+  ```bash
+  avahi-browse -rt _hwenergy._tcp
+  ```
+
+- **Your router.** Look for a device called `p1meter-…` in its list of connected devices and note the IP address.
+
+The hostname is the name with `.local` added: `p1meter-AABBCC.local`. An IP address can change. If you use one, reserve it for the meter in your router.
+
+### 3. Test it
+
+```bash
+curl http://p1meter-AABBCC.local/api/v1/data
+```
+
+You should get one line of JSON that includes `active_power_w` and `total_power_import_kwh`.
+
+| Problem | Likely cause |
+|---|---|
+| The meter answers, but with an error | Local API is still off (step 1) |
+| The host cannot be found | Wrong name, or your system does not resolve `.local` names. Try the IP address |
+| No answer at all | Your computer is on another network, such as guest Wi-Fi or a VPN |
+
+This app uses version 1 of the HomeWizard API. HomeWizard recommends version 2 and plans to phase out version 1 at some point. See the [HomeWizard API documentation](https://api-documentation.homewizard.com/docs/getting-started/).
 
 ## Set up
 
-1. Turn on the local API for the meter in the HomeWizard app.
-2. Copy `config.example.json` to `config.json` and fill in your meter's hostname or IP address and, for the weather, your latitude and longitude.
-3. Copy `prices.example.json` to `prices.json` and fill in your rates.
+```bash
+git clone https://github.com/JoelPintoMata/P1MeterReader.git
+cd P1MeterReader
+cp config.example.json config.json
+cp prices.example.json prices.json
+```
 
-`config.json`, `prices.json` and `readings.db` are ignored by git.
+In `config.json`, set:
+
+- `meter`: the hostname or IP address from above, without `http://`
+- `location`: your latitude and longitude for the weather, such as `"52.10,5.18"`, or `"off"`
+
+In `prices.json`, fill in the rates from your contract (see [Prices](#prices)).
+
+`config.json`, `prices.json` and `readings.db` stay on your computer. Git ignores them.
 
 ## Start
 
 ```bash
-/usr/bin/python3 app.py
+python3 app.py
 ```
 
-Open http://localhost:8321. Stop with Ctrl+C.
+Open http://localhost:8321. Stop the app with Ctrl+C. Restart it after changing `config.json`, `app.py` or `weather.py`.
 
-Plain `python3` should work too. If it cannot find the meter's `.local` name, use `/usr/bin/python3`, or pass the meter's IP address with `--meter`.
-
-Restart the app after changing `app.py` or `weather.py`.
+On a Mac, if `python3` cannot find the `.local` name, try `/usr/bin/python3 app.py` or use the IP address.
 
 ## Options
 
-| Option | Default | |
+Options on the command line win over `config.json`.
+
+| Option | Default | Meaning |
 |---|---|---|
 | `--meter` | from `config.json` | Meter hostname or IP address |
 | `--interval` | `10` | Seconds between readings |
@@ -35,20 +96,19 @@ Restart the app after changing `app.py` or `weather.py`.
 
 ## Prices
 
-The meter sends usage but no prices, so the euro amounts use `prices.json`. Replace the numbers with the all-in rates (with energy tax and VAT) from your contract. The page picks them up without a restart.
+The meter sends usage but no prices, so the euro amounts use `prices.json`. Fill in all-in rates, with energy tax and VAT. Changes show up without a restart.
 
-- The starting values are the average offers energievergelijk.nl listed on 3 December 2026, not your contract.
-- Export is valued the same as import because of net metering (salderen), which ends on 1 January 2027. Lower `export_per_kwh` then. Feed-in fees and fixed costs are not included.
-- "Bars in" switches the electricity and gas graphs to euros. Power stays in watts, with the cost per hour in its tooltip.
-- There is one import price, with no separate peak and off-peak rates.
+- The example values are the average offers [energievergelijk.nl](https://www.energievergelijk.nl/energieprijzen) listed on 3 December 2026.
+- Export has the same price as import because of Dutch net metering (salderen), which ends on 1 January 2027. Lower `export_per_kwh` then.
+- There is one import price. Separate peak and off-peak rates, feed-in fees and fixed costs are not included.
 - The euro amounts for the meter totals apply today's price to everything since the meter started. They are not what you paid.
 
 ## Good to know
 
 - The meter keeps no history, so graphs only cover the time the app was running.
-- After a break, the first bar also includes what was used during the break. It is marked in its tooltip and in the table.
-- "Compare with" shows up to three earlier periods. They stop at the same point as the current one, so the totals cover equal time.
-- The weather comes from Open-Meteo.com. Only the coordinates in `--location`, rounded to two decimals, are sent. Links between weather and daily gas or export appear after 7 full days of readings.
-- "Today" counts from midnight. If the app was not running at midnight, it counts from the first reading and the card says since when.
+- After a break, the first bar also includes what was used during the break. Its tooltip and the table say so.
+- Earlier periods in a comparison stop at the same point as the current one, so the totals cover equal time.
+- "Today" counts from midnight. If the app was not running then, it counts from the first reading and says since when.
 - Power is the net flow at the grid connection. Negative means export.
-- The version shown on the page is the newest entry in `CHANGELOG.md`. Add an entry at the top to raise it.
+- The weather comes from [Open-Meteo](https://open-meteo.com/). Only your coordinates, rounded to two decimals, are sent. Links between weather and daily gas or export need 7 full days of readings.
+- The version on the page is the newest entry in [CHANGELOG.md](CHANGELOG.md).
