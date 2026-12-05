@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.14.1 - 2026-12-05
+
+- Days and periods count as complete when the reading at midnight falls in a gap of up to an hour, for example while the computer sleeps. The reading is then estimated from the readings either side. Before, a gap of more than 2 minutes around midnight meant the day did not count, so the heating insight kept saying it had 0 full days.
+
 ## 1.14.0 - 2026-12-04
 
 - Reads a HomeKit thermostat, such as the Honeywell T6, directly over your home network: indoor temperature, setpoint and whether it is heating.

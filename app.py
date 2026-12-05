@@ -263,12 +263,12 @@ class Store:
         """Totals between two moments, and whether readings reach both ends."""
         db = self.connect()
         try:
-            def at(ts):
-                return db.execute("SELECT * FROM readings WHERE ts <= ? ORDER BY ts DESC LIMIT 1", (ts,)).fetchone()
-            before, after = at(start), at(end)
-            whole = bool(before and after and start - before["ts"] <= max_gap and end - after["ts"] <= max_gap)
+            before, after = reading_at(db, start), reading_at(db, end)
+            whole = bool(before and after)
             if not before:
                 before = db.execute("SELECT * FROM readings WHERE ts > ? ORDER BY ts LIMIT 1", (start,)).fetchone()
+            if not after:
+                after = db.execute("SELECT * FROM readings WHERE ts <= ? ORDER BY ts DESC LIMIT 1", (end,)).fetchone()
             peak = find_peak(db, start, end)
         finally:
             db.close()
@@ -309,8 +309,10 @@ class Store:
             ]
             peak = find_peak(db, edges[0], now)
             first = db.execute("SELECT * FROM readings ORDER BY ts LIMIT 1").fetchone()
+            # Counters at each boundary: estimated when it falls in a short gap,
+            # otherwise the last reading before it.
             at_edge = [
-                db.execute(
+                (reading_at(db, e) if e < now else None) or db.execute(
                     "SELECT * FROM readings WHERE ts <= ? ORDER BY ts DESC LIMIT 1", (min(e, now),)
                 ).fetchone()
                 for e in edges
@@ -350,8 +352,7 @@ class Store:
         midnight = int(datetime.fromtimestamp(now).replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
         db = self.connect()
         try:
-            start = db.execute("SELECT * FROM readings WHERE ts BETWEEN ? AND ? ORDER BY ts DESC LIMIT 1",
-                               (midnight - max_gap, midnight)).fetchone()
+            start = reading_at(db, midnight)
             whole = start is not None
             if not whole:
                 start = db.execute("SELECT * FROM readings WHERE ts > ? ORDER BY ts LIMIT 1", (midnight,)).fetchone()
@@ -367,24 +368,45 @@ class Store:
         }
 
     def full_days(self, now, max_gap, count=30):
-        """Usage of each finished day with readings close to both midnights."""
+        """Usage of each finished day whose midnights are known or can be estimated."""
         midnight, days = datetime.fromtimestamp(now).replace(hour=0, minute=0, second=0, microsecond=0), {}
         edges = [int((midnight - timedelta(days=n)).timestamp()) for n in range(count - 1, -1, -1)]
         db = self.connect()
         try:
             oldest = db.execute("SELECT MIN(ts) FROM readings").fetchone()[0]
             edges = [e for e in edges if oldest is not None and e >= oldest - 86400]
-            at = [db.execute("SELECT * FROM readings WHERE ts <= ? ORDER BY ts DESC LIMIT 1", (e,)).fetchone()
-                  for e in edges]
+            at = [reading_at(db, e) for e in edges]
         finally:
             db.close()
         for start, end, before, after in zip(edges, edges[1:], at, at[1:]):
-            if before and start - before["ts"] <= max_gap and end - after["ts"] <= max_gap:
+            if before and after:
                 days[datetime.fromtimestamp(start).date()] = {
                     "gas": difference(before, after, "gas_m3"),
                     "export": difference(before, after, "export_kwh"),
                 }
         return days
+
+
+# Longest stretch without readings that a day boundary may fall in. The
+# counters only go up, so the reading at the boundary can be estimated from
+# the readings either side; the gas meter itself only updates every 5 minutes.
+BRIDGE = 3600
+
+
+def reading_at(db, ts, bridge=BRIDGE):
+    """The counters at a moment: exact, or estimated between the readings either side."""
+    before = db.execute("SELECT * FROM readings WHERE ts <= ? ORDER BY ts DESC LIMIT 1", (ts,)).fetchone()
+    if before and before["ts"] == ts:
+        return dict(before)
+    after = db.execute("SELECT * FROM readings WHERE ts > ? ORDER BY ts LIMIT 1", (ts,)).fetchone()
+    if not before or not after or after["ts"] - before["ts"] > bridge:
+        return None
+    share = (ts - before["ts"]) / (after["ts"] - before["ts"])
+    estimate = {"ts": ts}
+    for column in COUNTERS.values():
+        a, b = before[column], after[column]
+        estimate[column] = None if a is None or b is None else a + (b - a) * share
+    return estimate
 
 
 # name in the API -> stored counter

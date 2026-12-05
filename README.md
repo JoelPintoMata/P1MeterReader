@@ -266,7 +266,7 @@ The meter sends usage but no prices, so the euro amounts use `prices.json`. Fill
 
 ## Good to know
 
-- The meter keeps no history, so graphs only cover the time the app was running.
+- The meter keeps no history, so graphs only cover the time the app was running. Keep the computer from sleeping, or run the app on one that is always on, such as a Raspberry Pi or NAS. On a Mac, use System Settings, Energy (or Battery, Power adapter): "Prevent automatic sleeping when the display is off". Gaps of up to an hour around midnight are bridged by estimating the reading at midnight.
 - After a break, the first bar also includes what was used during the break. Its tooltip and the table say so.
 - Earlier periods in a comparison stop at the same point as the current one, so the totals cover equal time.
 - "Today" counts from midnight. If the app was not running then, it counts from the first reading and says since when.
