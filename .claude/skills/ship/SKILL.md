@@ -21,10 +21,10 @@ The task is: $ARGUMENTS
 5. **Security.** Give the `security` agent the task and ask it to review
    `git diff main`. On a BLOCKER, give the developer the finding, then run QA
    and security again.
-6. **Ops.** Give the `ops` agent the task and the list of changed files. On
-   NOT READY, send the problem to whoever it names.
-7. Commit with a message that says what changed, push the branch and open a
-   pull request. Put the reports in its description, one short section
-   each.
-8. Tell the owner in a few lines: what changed, what QA tested, what UX and
+6. **Ops.** Give the `ops` agent the task, the branch, the list of changed
+   files and every report so far (developer, QA, UX, security). Ops checks
+   the release and, when it is READY, commits, pushes and opens the pull
+   request itself. On NOT READY, send the problem to whoever it names and run
+   the steps after it again. Do not commit or push yourself.
+7. Tell the owner in a few lines: what changed, what QA tested, what UX and
    security said, and the link.

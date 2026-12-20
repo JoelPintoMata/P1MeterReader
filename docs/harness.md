@@ -47,9 +47,11 @@ gets what it needs and the lead can decide what happens next.
 **Orchestration: the `/ship` skill, `.claude/skills/ship/SKILL.md`.** A skill
 is a set of instructions you start by name. `/ship add a monthly budget` makes
 the main session act as the lead: it sends the task to the developer, the
-result to QA, the page to UX, the diff to security and the release to ops,
-loops back on a FAIL, NEEDS WORK or BLOCKER, and opens a pull request with
-all the reports.
+result to QA, the page to UX, the diff to security and everything to ops. It
+loops back on a FAIL, NEEDS WORK or BLOCKER. The lead itself never writes code
+or pushes: when everything has passed, ops commits, pushes and opens the pull
+request with all the reports in it. Giving one role the only key to the door
+means nothing reaches GitHub without going past every check first.
 
 **Hooks: `.claude/settings.json` and `.claude/hooks/`.** A hook is a command
 that Claude Code runs by itself at a fixed moment, whatever the model decides.
@@ -59,9 +61,13 @@ for things that must always happen. Instructions are for things that need
 judgement.
 
 **Permissions: also in `.claude/settings.json`.** `allow` lists commands that
-can run without asking you (the tests, `git diff`). `deny` lists what is never
-allowed, whatever an agent is told: here, reading your settings, readings and
-thermostat keys in `~/.p1reader`.
+can run without asking you: the tests, `git diff`, and the commit, push and
+pull request commands that ops uses. `deny` lists what is never allowed,
+whatever an agent is told: here, reading your settings, readings and
+thermostat keys in `~/.p1reader`, force-pushing, and pushing straight to
+`main`. For ops to open pull requests on your Mac, the GitHub command line
+tool must be installed and signed in (`brew install gh`, then `gh auth
+login`).
 
 **Tests: `tests/`.** QA needs something to run. `tests/fake_meter.py`
 pretends to be the P1 meter, so the real app can be started and checked on

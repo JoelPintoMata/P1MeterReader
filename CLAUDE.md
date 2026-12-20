@@ -42,7 +42,7 @@ its own tools and its own instructions, and starts with a clean context.
 | `qa` | Tests it, adds tests, says pass or fail | Only `tests/` |
 | `ux` | Reviews the page and words for plain language and simplicity | Nothing: it only reports |
 | `security` | Reviews the change for leaks and risks | Nothing: it only reports |
-| `ops` | Checks it runs in Docker and CI, and is ready to release | `Dockerfile`, `compose.yaml`, `.github/`, the run sections of the README |
+| `ops` | Checks it runs in Docker and CI, then commits, pushes and opens the pull request | `Dockerfile`, `compose.yaml`, `.github/`, the run sections of the README |
 
 ## How work moves between them
 
@@ -59,9 +59,11 @@ the roles in this order. The `/ship` skill does exactly this.
    to step 1. Skip it for changes nobody sees.
 4. **security** gets the diff (`git diff main`). It returns a list of findings,
    each marked BLOCKER, FIX SOON or NOTE. A BLOCKER goes back to step 1.
-5. **ops** checks that the image builds and starts, and that the version and
-   changelog are right. It returns READY or NOT READY.
-6. The lead commits, pushes and reports to the owner.
+5. **ops** gets every report so far. It checks that the image builds and
+   starts, and that the version and changelog are right. When READY, it
+   commits, pushes the branch and opens the pull request with each role's
+   report in it. Ops is the only role that commits or pushes.
+6. The lead tells the owner what happened, with the link.
 
 Each role only sees what the lead passes to it, so every hand-off has to stand
 on its own: the task, the files, and the earlier role's report.
