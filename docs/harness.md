@@ -1,7 +1,7 @@
 # The agent harness, explained
 
 This repository is set up so that Claude Code works on it as a small team:
-a developer, QA, security and ops. This page explains the parts, in the order
+a developer, QA, UX, security and ops. This page explains the parts, in the order
 they matter.
 
 ## Where things are
@@ -33,6 +33,12 @@ reasoned, so it tests what the feature should do rather than repeating the
 developer's assumptions. The security reviewer has no edit tools at all, so it
 can only report.
 
+Each role also has a point of view, written into its file. The UX reviewer
+(`ux.md`) is the clearest example: it likes visuals and the odd emoji, wants
+everything as simple as possible, and pushes back on technical words on the
+page. Giving a role opinions like this is how you get a review that sounds
+like a real colleague instead of a checklist.
+
 **Hand-offs.** Because each agent starts fresh, the reports between them are
 the only thing that carries over. Every agent ends with a fixed format
 (CHANGED / FILES / TEST THIS, then PASS or FAIL, and so on), so the next one
@@ -41,8 +47,9 @@ gets what it needs and the lead can decide what happens next.
 **Orchestration: the `/ship` skill, `.claude/skills/ship/SKILL.md`.** A skill
 is a set of instructions you start by name. `/ship add a monthly budget` makes
 the main session act as the lead: it sends the task to the developer, the
-result to QA, the diff to security and the release to ops, loops back on a
-FAIL or a BLOCKER, and opens a pull request with all four reports.
+result to QA, the page to UX, the diff to security and the release to ops,
+loops back on a FAIL, NEEDS WORK or BLOCKER, and opens a pull request with
+all the reports.
 
 **Hooks: `.claude/settings.json` and `.claude/hooks/`.** A hook is a command
 that Claude Code runs by itself at a fixed moment, whatever the model decides.
@@ -70,7 +77,8 @@ checks the work even if nobody asks.
 
 In this folder, start Claude Code (`claude`), then:
 
-- `/agents` lists the four roles.
+- `/agents` lists the five roles.
+- "Ask the ux agent what it thinks of the dashboard" gets its opinion on the page as it is now.
 - `/ship <what you want>` runs the whole team.
 - "Ask the security agent to review p1reader/thermostat.py" runs one role on its own.
 - `python3 -m unittest discover -s tests` runs the tests yourself.
@@ -78,5 +86,6 @@ In this folder, start Claude Code (`claude`), then:
 ## Changing the team
 
 Edit the files in `.claude/agents/`. Things worth trying: give QA a rule it
-must always check, give security a list of files it must always read, or add a
-fifth role, such as a `docs` agent that keeps the README plain.
+must always check, give security a list of files it must always read, or add
+another role, such as a `data` agent that checks the numbers on the page add
+up.

@@ -289,7 +289,7 @@ The app is in `p1reader/`. Everything else at the top level is for developing it
 
 Run the tests with `python3 -m unittest discover -s tests`. They use a fake meter and a temporary folder, so they need no meter and never touch `~/.p1reader`.
 
-The repository is set up for [Claude Code](https://claude.com/claude-code) as a team of four agents: developer, QA, security and ops. [docs/harness.md](docs/harness.md) explains how that works.
+The repository is set up for [Claude Code](https://claude.com/claude-code) as a team of five agents: developer, QA, UX, security and ops. [docs/harness.md](docs/harness.md) explains how that works.
 
 ## Good to know
 
