@@ -1,5 +1,6 @@
 *
 !app.py
+!history.py
 !weather.py
 !alerts.py
 !thermostat.py

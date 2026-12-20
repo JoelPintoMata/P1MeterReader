@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.15.0 - 2026-12-20
+
+- "Insights": this year against last year, an average day per season, solar against consumption, gas against the weather, what always runs at night, and weekends against weekdays. Each says what it still needs when there is too little data.
+- Compare years, seasons, months, weeks and days, in kWh, m³ or euros, as totals or per day.
+- Older data: HomeWizard CSV exports in `~/.p1reader/import` are added to the history.
+- Past temperatures and sunshine are fetched for the whole history, and at least three years back.
+- `/days.csv` downloads the whole history, one line per day.
+- The heating insight uses the whole history.
+- The reading at midnight is now estimated for gaps of up to two hours. It was one hour, which a sleeping computer often just missed.
+
 ## 1.14.1 - 2026-12-05
 
 - Days and periods count as complete when the reading at midnight falls in a gap of up to an hour, for example while the computer sleeps. The reading is then estimated from the readings either side. Before, a gap of more than 2 minutes around midnight meant the day did not count, so the heating insight kept saying it had 0 full days.

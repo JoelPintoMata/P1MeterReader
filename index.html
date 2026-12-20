@@ -35,6 +35,17 @@ h2 { font-size: 15px; margin: 0; }
 #alert[hidden] { display: none; }
 .links { margin-left: auto; font-size: 13px; color: var(--ink2); }
 .links a { color: inherit; }
+.jump { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; margin: -12px 0 18px; }
+.jump a { color: var(--ink2); }
+section { scroll-margin-top: 12px; }
+#insights-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 14px 28px; margin: 12px 0 18px; }
+#insights-list h3 { font-size: 14px; margin: 0 0 4px; }
+#insights-list p { font-size: 14px; color: var(--ink2); margin: 0; }
+#insights-list .waiting { opacity: .75; }
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0 14px; font-size: 13px; color: var(--ink2); }
+.filters select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 7px; padding: 6px 8px; margin-right: 8px; }
+.filters label[hidden], .filters select[hidden] { display: none; }
+#v-table { overflow: auto; max-height: 420px; margin-top: 8px; }
 .explain { font-size: 14px; }
 .explain p, .explain ul { margin: 8px 0; color: var(--ink2); }
 .explain ul { padding-left: 20px; }
@@ -92,6 +103,7 @@ th:first-child, td:first-child { text-align: left; }
 <main>
   <h1>P1 meter</h1>
   <p class="status" id="status" role="status">Connecting…</p>
+  <nav class="jump" aria-label="On this page"><a href="#insights">Insights</a><a href="#versus">Compare years, seasons, months and days</a><a href="#graphs">Graphs</a></nav>
   <p id="alert" role="alert" hidden></p>
   <section class="now" aria-label="Current readings">
     <div class="card"><div class="label" id="power-label" data-help="power">Power now</div><div class="hero" id="power">–</div><div class="sub" id="phases" data-help="phases"></div><div class="sub" id="tariff" data-help="tariff"></div></div>
@@ -100,6 +112,14 @@ th:first-child, td:first-child { text-align: left; }
     <div class="card"><div class="label" data-help="gas">Gas in total</div><div class="value" id="gas">–</div><div class="sub" id="gas-eur"></div><div class="today" id="gas-today" hidden><span class="label" data-help="today"></span><b></b><span class="sub"></span></div></div>
   </section>
   <p class="status" id="prices" data-help="euro" style="margin:8px 0 0"></p>
+  <section class="card" id="insights" style="margin-top:12px">
+    <h2 data-help="insights">Insights</h2>
+    <div id="insights-list"></div>
+    <div id="i-gas" hidden>
+      <div class="head"><h2 data-help="scatter">Gas per day against the outdoor temperature, m³</h2><div class="legend"><span><i style="background:var(--s3)"></i>Last 30 days</span><span><i style="background:var(--s3);opacity:.35"></i>Earlier</span></div></div>
+      <div class="plot" id="p-scatter"></div>
+    </div>
+  </section>
   <section class="card" id="weather" hidden style="margin-top:12px">
     <div class="head"><h2 data-help="weather">Weather and your energy</h2><div class="label" id="w-now"></div></div>
     <ul id="w-list" style="margin:8px 0 0;padding-left:20px"></ul>
@@ -125,7 +145,33 @@ th:first-child, td:first-child { text-align: left; }
     <h2 data-help="summary">Daily and weekly summary</h2>
     <div id="s-table" style="overflow-x:auto"></div>
   </section>
-  <div class="ranges" role="group" aria-label="Time range">
+  <section class="card" id="versus" style="margin-top:12px">
+    <div class="head"><h2 data-help="versus">Compare years, seasons, months and days</h2><div class="legend" id="v-legend"></div></div>
+    <div class="filters">
+      <label for="v-by">Per</label>
+      <select id="v-by"><option value="year">Year</option><option value="season">Season</option><option value="month" selected>Month</option><option value="week">Week</option><option value="day">Day</option></select>
+      <label for="v-month">in</label><select id="v-month"></select>
+      <label for="v-kind">Show</label>
+      <select id="v-kind"><option value="import">Import</option><option value="export">Export</option><option value="gas">Gas</option><option value="net">Net cost</option></select>
+      <label for="v-how">as</label>
+      <select id="v-how"><option value="total">Total</option><option value="average">Average per day</option></select>
+      <a href="/days.csv" style="color:inherit">Download every day</a>
+    </div>
+    <div class="plot" id="p-versus"></div>
+    <div id="v-table"></div>
+    <p class="sub" id="v-note"></p>
+    <details><summary>Add older data from HomeWizard</summary>
+      <p>The meter itself only gives its current readings, so this app cannot look further back than its own first reading. The HomeWizard app does have older readings, and with Energy+ you can export them:</p>
+      <ol>
+        <li>In the HomeWizard app, open Settings, Graphs, choose the graph, then “Export graph data”.</li>
+        <li>Choose the daily interval, which has no limit on the range, and go back as far as you can. Export electricity and gas separately.</li>
+        <li>Put the CSV files in <code>~/.p1reader/import</code> on the computer that runs this app. They are read within a minute.</li>
+      </ol>
+      <p>Readings by this app always win over imported ones. A file from another meter is refused.</p>
+    </details>
+    <div id="v-imports"></div>
+  </section>
+  <div class="ranges" id="graphs" role="group" aria-label="Time range">
     <button data-range="1h">Last hour</button><button data-range="24h">24 hours</button>
     <button data-range="7d">7 days</button><button data-range="30d">30 days</button><span data-help="range"></span>
     <label for="compare" data-help="compare">Compare with</label>
@@ -263,6 +309,9 @@ function showTip(x, y, when, rows, note) {
 
 // Explanations behind the "?" buttons.
 const HELP = {
+  insights: ["Insights", "Worked out from the daily history that this app keeps. The texts improve as the history grows, and say so when there is too little data."],
+  scatter: ["Gas against temperature", "Each dot is one full day. When heating, dots go up to the left: the colder, the more gas. Dots well above the others are days with unusual use."],
+  versus: ["Compare", "Finished days only, so today is not included. Changes against a year earlier only use days that are known in both years, so they are fair even when a period is not complete. Winter runs from December to February and belongs to the year it starts in."],
   power: ["Power now", "What your home takes from the grid at this moment, or delivers to it when it says \u201cExporting\u201d. With solar panels, your real consumption is higher than this, because the meter does not see what your panels supply directly."],
   phases: ["Phases L1, L2 and L3", "Electricity enters your home over three separate lines. Each group in your fuse box is on one of them, so it is normal that they differ. The bill uses the sum. There is a longer explanation below the graphs per phase."],
   indoor: ["Thermostat", "The room temperature your thermostat measures, what it is set to, and when it asked the boiler for heat. Read directly from the thermostat over your home network every minute."],
@@ -333,7 +382,7 @@ function addHelp() {
 }
 
 // Shared frame: axes, pointer and keyboard readout, table view.
-function frame(id, name, lo, hi, xTicks, xOf, count, select, columns, rows) {
+function frame(id, name, lo, hi, xTicks, xOf, count, select, columns, rows, yOf) {
   const box = $(id);
   box.replaceChildren();
   const W = Math.max(300, box.clientWidth), H = 230, L = 52, R = 14, T = 12, B = 26;
@@ -359,9 +408,11 @@ function frame(id, name, lo, hi, xTicks, xOf, count, select, columns, rows) {
   };
   const clear = () => { hover.replaceChildren(); $("tip").hidden = true; };
   root.addEventListener("pointermove", e => {
-    const f = (e.clientX - root.getBoundingClientRect().left - L) / (W - L - R);
+    const box = root.getBoundingClientRect(), f = (e.clientX - box.left - L) / (W - L - R);
+    // Scattered points also count the vertical distance.
+    const far = i => yOf ? Math.hypot((xOf(i) - f) * (W - L - R), y(yOf(i)) - (e.clientY - box.top)) : Math.abs(xOf(i) - f);
     let best = 0;
-    for (let i = 1; i < count; i++) if (Math.abs(xOf(i) - f) < Math.abs(xOf(best) - f)) best = i;
+    for (let i = 1; i < count; i++) if (far(i) < far(best)) best = i;
     pick(best, e.clientX, e.clientY);
   });
   root.addEventListener("pointerleave", clear);
@@ -682,6 +733,128 @@ async function loadHeating() {
     if (heating && $("tip").hidden) drawHeating(heating);
   } catch (e) { /* the status line reports a stopped app */ }
 }
+let insights = null, versus = null;
+async function loadInsights() {
+  try {
+    insights = await (await fetch("/api/insights")).json();
+    const box = $("insights-list");
+    box.replaceChildren();
+    for (const item of [...insights.insights].sort((a, b) => b.ready - a.ready)) {
+      const part = html("div", box, null, item.ready ? "" : "waiting");
+      html("h3", part, item.title);
+      html("p", part, item.text);
+    }
+    if ($("tip").hidden) drawScatter();
+  } catch (e) { /* the status line reports a stopped app */ }
+}
+function drawScatter() {
+  const points = insights ? [...insights.scatter].sort((a, b) => a.temp - b.temp) : [];
+  $("i-gas").hidden = points.length < 5;
+  if (points.length < 5) return;
+  const label = d => new Date(d.date + "T12:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  const xs = ticks(points[0].temp, points.at(-1).temp), lo = xs.values[0], hi = xs.values.at(-1), f = p => (p.temp - lo) / (hi - lo);
+  const recent = new Date(Date.now() - 31 * 864e5).toISOString().slice(0, 10);
+  let c;
+  c = frame("p-scatter", "Gas per day against outdoor temperature", 0, Math.max(...points.map(p => p.gas)), xs.values.map(v => [(v - lo) / (hi - lo), `${fmt(v, xs.digits)} °C`]),
+    i => f(points[i]), points.length, (i, g, px, py) => {
+      const p = points[i];
+      svg("circle", { cx: c.x(f(p)), cy: c.y(p.gas), r: 6, fill: "none", stroke: "var(--ink)", "stroke-width": 2 }, g);
+      showTip(px, py, label(p), [["var(--s3)", `${fmt(p.gas, 2)} m³`, `at ${fmt(p.temp, 1)} °C outdoors`]]);
+    }, ["Day", "Outdoor °C", "Gas m³"], [...points].sort((a, b) => a.date < b.date ? 1 : -1).map(p => [label(p), fmt(p.temp, 1), fmt(p.gas, 2)]), i => points[i].gas);
+  for (const p of points) svg("circle", { cx: c.x(f(p)), cy: c.y(p.gas), r: 4, fill: "var(--s3)", opacity: p.date >= recent ? 1 : .35 }, c.marks);
+}
+async function loadVersus() {
+  const by = $("v-by").value, month = $("v-month").value;
+  document.querySelectorAll("#v-month, label[for=v-month]").forEach(el => el.hidden = by !== "day");
+  try {
+    const data = await (await fetch(`/api/compare?by=${by}${by === "day" ? `&month=${month}` : ""}`)).json();
+    if (by !== $("v-by").value || month !== $("v-month").value) return;
+    versus = data;
+    drawVersus();
+  } catch (e) { /* the status line reports a stopped app */ }
+}
+// Amount of one period: a total or a daily average, in kWh, m³ or euros.
+function amount(p, kind, average) {
+  const one = k => {
+    const v = kind === "net" ? cost(p.totals, k) : p.totals[k];
+    return v == null ? null : average ? (p.days[k] ? v / p.days[k] : null) : v;
+  };
+  if (kind !== "net") return one(kind);
+  const [a, b, c] = ["import", "export", "gas"].map(one);
+  return a == null ? null : a - (b || 0) + (c || 0);
+}
+const coverage = (p, kind) => p.days[kind === "net" ? "import" : kind];
+function drawVersus() {
+  if (!versus) return;
+  const { by, periods } = versus, kind = $("v-kind").value, average = $("v-how").value === "average";
+  const unit = kind === "net" ? "€" : kind === "gas" ? "m³" : "kWh", digits = kind === "net" || by === "day" || average ? 2 : 1;
+  const show = v => v == null ? "–" : kind === "net" ? euro(v) : `${fmt(v, digits)} ${unit}`;
+  const color = { import: "var(--s1)", export: "var(--s2)", gas: "var(--s3)", net: "var(--s1)" }[kind];
+  const partial = p => coverage(p, kind) < p.length;
+  const box = $("v-table"), legend = $("v-legend"), files = $("v-imports");
+  box.replaceChildren(); legend.replaceChildren(); files.replaceChildren();
+  for (const f of versus.imports) html("p", files, f.error ? `⚠ ${f.name}: ${f.error}` :
+    `${f.name}: ${fmt(f.rows)} readings from ${new Date(f.start * 1000).toLocaleDateString("en-GB")} to ${new Date(f.end * 1000).toLocaleDateString("en-GB")}.`, "sub");
+  const known = periods.filter(p => amount(p, kind, average) != null);
+  $("v-note").textContent = versus.first ? `The history starts on ${new Date(versus.first + "T12:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}. Everything is kept, so it grows every day.` +
+    (kind === "net" ? " Net cost applies today’s prices to every period, so it compares usage, not bills." : "") : "";
+  if (!known.length) return empty("p-versus", kind === "net" && !prices ? "Fill in prices.json to see costs." : "No full days in this period yet.");
+  // Bars: one slot per month, season, week or day, with the years side by side.
+  const years = [...new Set(known.map(p => p.series))].sort((a, b) => b - a).slice(0, 4);
+  const single = by === "year", slots = single ? [...new Set(known.map(p => p.series))].sort((a, b) => a - b).map(y => ({ year: y, name: String(y) })) :
+    by === "season" ? ["Spring", "Summer", "Autumn", "Winter"].map((name, i) => ({ slot: i + 1, name })) :
+    by === "month" ? [...Array(12)].map((_, i) => ({ slot: i + 1, name: new Date(2024, i, 15).toLocaleDateString("en-GB", { month: "short" }) })) :
+    [...Array(by === "week" ? 53 : new Date(2024, versus.month, 0).getDate())].map((_, i) => ({ slot: i + 1, name: String(i + 1) }));
+  const inSlot = s => single ? known.filter(p => p.series === s.year) : years.map(y => known.find(p => p.series === y && p.slot === s.slot)).filter(Boolean);
+  const fade = p => single ? 1 : [1, ...FADE][years.indexOf(p.series)];
+  if (!single) for (const y of years) {
+    const item = html("span", legend), key = html("i", item);
+    key.style.cssText = `background:${color};opacity:${[1, ...FADE][years.indexOf(y)]}`;
+    item.append(String(y));
+  }
+  const values = slots.flatMap(s => inSlot(s).map(p => amount(p, kind, average))), n = slots.length;
+  const days = p => partial(p) ? ` (${coverage(p, kind)} of ${p.length} days)` : "";
+  let c;
+  c = frame("p-versus", `${$("v-kind").selectedOptions[0].text} per ${by}`, Math.min(0, ...values), Math.max(0, ...values),
+    slots.map((s, i) => [(i + .5) / n, s.name]), i => (i + .5) / n, n, (i, g, px, py) => {
+      svg("rect", { x: c.x(i / n), y: c.T, width: (c.W - c.L - c.R) / n, height: c.H - c.T - c.B, fill: "var(--ink)", opacity: .06 }, g);
+      const rows = inSlot(slots[i]).map(p => [color, show(amount(p, kind, average)), p.label + days(p), fade(p)]);
+      const name = by === "week" ? `Week ${slots[i].name}` : by === "day" ? `${slots[i].name} ${$("v-month").selectedOptions[0].text}` : slots[i].name;
+      showTip(px, py, name, rows, rows.length ? null : "No data");
+    }, ["Period", `${$("v-kind").selectedOptions[0].text}${average ? " per day" : ""}`, "Days known"], known.map(p => [p.label, show(amount(p, kind, average)), `${coverage(p, kind)} of ${p.length}`]));
+  // The full table is below, so the one inside the graph is not needed.
+  $("p-versus").querySelector("details").remove();
+  const band = (c.W - c.L - c.R) / n, groups = single ? 1 : years.length, slot = Math.min(34, (band - 2) / groups), w = Math.max(1, slot - (slot > 5 ? 2 : 1));
+  slots.forEach((s, i) => inSlot(s).forEach(p => {
+    const v = amount(p, kind, average), k = single ? 0 : years.indexOf(p.series), y0 = c.y(0), y1 = c.y(v);
+    svg("rect", { x: c.x((i + .5) / n) + (groups / 2 - k - 1) * slot + (slot - w) / 2, y: Math.min(y0, y1), width: w, height: Math.max(1, Math.abs(y1 - y0)), rx: Math.min(3, w / 3), fill: color, opacity: fade(p) }, c.marks);
+  }));
+  const table = html("table", box, null, "plain"), head = html("tr", html("thead", table)), body = html("tbody", table);
+  ["Period", "Import kWh", "Export kWh", "Gas m³", ...(prices ? ["Net cost"] : []), "Outdoor °C"].forEach(t => html("th", head, t + (average && !/°C|Period/.test(t) ? " per day" : "")));
+  let some = false;
+  for (const p of periods) {
+    const tr = html("tr", body), name = html("td", tr, p.label), least = Math.min(...["import", "export", "gas"].map(k => p.days[k]).filter(Boolean));
+    if (least < p.length) { some = true; html("small", name, `${least} of ${p.length} days`); }
+    for (const k of ["import", "export", "gas"]) {
+      const v = amount(p, k, average), td = html("td", tr, v == null ? "–" : fmt(v, 2)), e = p.earlier[k];
+      if (e && e.then > 0) {
+        const change = Math.round((e.now / e.then - 1) * 100);
+        html("small", td, `${change > 0 ? "+" : change < 0 ? "−" : ""}${Math.abs(change)}%${e.days < p.days[k] ? ` over ${e.days} d` : ""}`);
+      }
+    }
+    if (prices) html("td", tr, euro(amount(p, "net", average)));
+    html("td", tr, fmt(p.temp, 1));
+  }
+  if (some) $("v-note").textContent += " Where not all days are known, use “Average per day” to compare.";
+  if (periods.some(p => Object.keys(p.earlier).length)) $("v-note").textContent += " Percentages are against a year earlier, over the days known in both years.";
+}
+for (let m = 0; m < 12; m++) {
+  const option = html("option", $("v-month"), new Date(2024, m, 15).toLocaleDateString("en-GB", { month: "long" }));
+  option.value = m + 1;
+}
+$("v-month").value = new Date().getMonth() + 1;
+for (const id of ["v-by", "v-month"]) $(id).addEventListener("change", loadVersus);
+for (const id of ["v-kind", "v-how"]) $(id).addEventListener("change", drawVersus);
 async function loadSummary() {
   try {
     const rows = await (await fetch("/api/summary")).json();
@@ -804,7 +977,7 @@ async function loadLatest() {
       main.textContent = prices ? euro(cost(today, key)) : amount;
       rest.textContent = prices ? amount : "";
     }
-    if (JSON.stringify(prices) !== before) { draw(); loadSummary(); }
+    if (JSON.stringify(prices) !== before) { draw(); loadSummary(); loadInsights(); drawVersus(); }
     showQuality(r, failure_log);
     showAlerts(alerts);
     showThermostat(therm);
@@ -848,7 +1021,7 @@ document.querySelectorAll("[data-range]").forEach(b => b.addEventListener("click
 $("compare").addEventListener("change", e => { compare = Number(e.target.value); loadHistory(); });
 $("unit").addEventListener("change", e => { unitChoice = e.target.value; draw(); });
 let resizing;
-addEventListener("resize", () => { clearTimeout(resizing); resizing = setTimeout(() => { draw(); if (heating) drawHeating(heating); }, 150); });
+addEventListener("resize", () => { clearTimeout(resizing); resizing = setTimeout(() => { draw(); if (heating) drawHeating(heating); drawScatter(); drawVersus(); }, 150); });
 addHelp();
 setUpTabs();
 setRange("24h");
@@ -859,6 +1032,11 @@ loadSummary();
 setInterval(loadSummary, 300000);
 loadHeating();
 setTimeout(loadHeating, 8000);
+loadInsights();
+setTimeout(loadInsights, 9000);
+setInterval(loadInsights, 600000);
+loadVersus();
+setInterval(() => { if ($("tip").hidden) loadVersus(); }, 60000);
 setInterval(loadHeating, 600000);
 setInterval(loadWeather, 60000);
 setInterval(loadLatest, 5000);

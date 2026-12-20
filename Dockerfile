@@ -4,7 +4,7 @@ WORKDIR /app
 # Only needed for a HomeKit thermostat (thermostat.py).
 RUN pip install --no-cache-dir "cryptography==51.0.0"
 
-COPY app.py alerts.py weather.py thermostat.py index.html CHANGELOG.md prices.example.json ./
+COPY app.py history.py alerts.py weather.py thermostat.py index.html CHANGELOG.md prices.example.json ./
 
 # The app keeps its data in ~/.p1reader, which is /data/.p1reader here.
 # Writable for everyone, so the container can run as any user.

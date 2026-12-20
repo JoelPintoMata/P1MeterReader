@@ -3,7 +3,7 @@ import json
 import threading
 import time
 import urllib.request
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 MIN_DAYS = 7  # full days of readings needed before looking for a pattern
 
@@ -12,9 +12,10 @@ class Weather(threading.Thread):
     def __init__(self, latitude, longitude):
         super().__init__(daemon=True)
         self.place = f"{latitude:.2f}, {longitude:.2f}"
+        self.where = f"latitude={latitude:.2f}&longitude={longitude:.2f}"
+        self.asked, self.next_archive = None, 0
         self.url = (
-            "https://api.open-meteo.com/v1/forecast"
-            f"?latitude={latitude:.2f}&longitude={longitude:.2f}"
+            f"https://api.open-meteo.com/v1/forecast?{self.where}"
             "&current=temperature_2m,cloud_cover,shortwave_radiation,wind_speed_10m"
             "&hourly=temperature_2m,shortwave_radiation"
             "&past_days=92&forecast_days=2&timeformat=unixtime&timezone=auto"
@@ -34,6 +35,24 @@ class Weather(threading.Thread):
             except Exception as exc:  # the dashboard works without weather
                 self.error = str(exc) or type(exc).__name__
             time.sleep(120 if self.error else 900)
+
+    def archive_due(self, first):
+        """Ask for the same past days at most every 6 hours, as some may never come."""
+        if first == self.asked and time.monotonic() < self.next_archive:
+            return False
+        self.asked, self.next_archive = first, time.monotonic() + 6 * 3600
+        return True
+
+    def archive(self, first, last):
+        """Temperature and sunshine per day from Open-Meteo's archive, which goes back to 1940."""
+        url = (f"https://archive-api.open-meteo.com/v1/archive?{self.where}&start_date={first}&end_date={last}"
+               "&daily=temperature_2m_mean,shortwave_radiation_sum&timezone=auto")
+        with urllib.request.urlopen(url, timeout=60) as response:
+            daily = json.load(response)["daily"]
+        # The archive gives sunshine in MJ/m².
+        return {date.fromisoformat(day): {"temp": temp, "sun": sun / 3.6}
+                for day, temp, sun in zip(daily["time"], daily["temperature_2m_mean"], daily["shortwave_radiation_sum"])
+                if temp is not None and sun is not None}
 
     def days(self):
         """Local date -> mean temperature (°C) and sunshine energy (kWh/m²)."""

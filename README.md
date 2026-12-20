@@ -11,6 +11,7 @@ A small web dashboard for the [HomeWizard P1 meter](https://www.homewizard.com/p
 - power quality: failures, the log of long failures, voltage dips and voltage peaks
 - how well your home holds heat: gas use per degree below 18 °C
 - your thermostat's indoor temperature, setpoint and heating, read over HomeKit
+- insights, and comparisons per year, season, month, week and day
 - the current weather, and how it relates to your gas use and export
 
 It is written in Python with the standard library only, so there is nothing to install besides Python 3.9 or newer. It is written for macOS, Windows and Linux, but has only been tested on macOS.
@@ -171,6 +172,24 @@ If your firewall asks whether to allow incoming connections, allow them for Dock
 
 **There is no login.** Everyone on the network can see your usage, which also shows when you are home. Only do this on a network you trust, and never forward the port in your router to the internet.
 
+## History, comparisons and insights
+
+Every reading is kept in `readings.db`; nothing is ever deleted. At one reading per 10 seconds that is roughly 400 MB a year. Back up `~/.p1reader` if you do not want to lose it.
+
+The meter's local API only gives the current readings, so there is nothing older to fetch from it. HomeWizard does keep older readings in its own app. To add those:
+
+1. With Energy+, open **Settings → Graphs → your graph → Export graph data** in the HomeWizard app ([HomeWizard's explanation](https://helpdesk.homewizard.com/en/articles/6664029-how-to-export-and-use-csv-files)).
+2. Choose the daily interval, which has no limit on the range. The 15-minute interval goes up to 365 days. Export electricity and gas separately.
+3. Put the CSV files in `~/.p1reader/import`. They are read within a minute, also while the app is running, and the page shows the result under "Add older data from HomeWizard".
+
+- The app's own readings win over imported ones, and importing a file twice changes nothing.
+- A file whose meter readings do not fit your meter is refused.
+- Imported readings count for the comparisons, the insights and the heating insight. The graphs of up to 30 days only use the app's own readings.
+- Comparisons use finished days. Changes against a year earlier only use days known in both years.
+- A month or year stays right when the app missed some days in the middle, because the meter keeps counting. Missing days at its start or end are left out, and the page says how many days are known.
+- With a `location`, daily temperature and sunshine come from Open-Meteo's archive, for your whole history and at least the last three years.
+- `/days.csv` has the whole history, one line per day.
+
 ## Heating insight
 
 For each full day, the app takes the average outdoor temperature from Open-Meteo for your `location`, and counts how many degrees it was below 18 °C. Gas used divided by those degrees gives the gas per degree (per degree-day). A lower number means less gas for the same cold.
@@ -178,7 +197,7 @@ For each full day, the app takes the average outdoor temperature from Open-Meteo
 - The number for the last 7 days needs at least 3 full days of gas readings, with an average temperature of about 15 °C or lower.
 - After 14 days with enough variation in temperature, the app also tries to separate heating from hot water and cooking, and estimates how much more heat your home needs per degree. That estimate assumes 8.8 kWh of useful heat per m³ of gas.
 - Wind, sun, absence and the thermostat also move the number, so compare weeks and months, not single days.
-- Temperatures are kept from the first start with a `location`, plus roughly the two months before that. If you change `location`, the app starts a new series.
+- If you change `location`, the app starts a new series.
 
 ## Thermostat
 
@@ -266,7 +285,7 @@ The meter sends usage but no prices, so the euro amounts use `prices.json`. Fill
 
 ## Good to know
 
-- The meter keeps no history, so graphs only cover the time the app was running. Keep the computer from sleeping, or run the app on one that is always on, such as a Raspberry Pi or NAS. On a Mac, use System Settings, Energy (or Battery, Power adapter): "Prevent automatic sleeping when the display is off". Gaps of up to an hour around midnight are bridged by estimating the reading at midnight.
+- The meter keeps no history, so the graphs only cover the time the app was running. Keep the computer from sleeping, or run the app on one that is always on, such as a Raspberry Pi or NAS. On a Mac, use System Settings, Energy (or Battery, Power adapter): "Prevent automatic sleeping when the display is off". Gaps of up to two hours around midnight are bridged by estimating the reading at midnight.
 - After a break, the first bar also includes what was used during the break. Its tooltip and the table say so.
 - Earlier periods in a comparison stop at the same point as the current one, so the totals cover equal time.
 - "Today" counts from midnight. If the app was not running then, it counts from the first reading and says since when.

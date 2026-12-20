@@ -23,6 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+import history as history_module
 import weather as weather_module
 from alerts import Alerts
 import thermostat as thermostat_module
@@ -163,7 +164,13 @@ class Store:
             db.execute("CREATE TABLE IF NOT EXISTS thermostat (ts INTEGER PRIMARY KEY, temp REAL, target REAL, "
                        "heating REAL, mode REAL, humidity REAL)")
             db.execute("CREATE TABLE IF NOT EXISTS temperatures (place TEXT, day TEXT, temp REAL, PRIMARY KEY (place, day))")
+            if "sun" not in {row["name"] for row in db.execute("PRAGMA table_info(temperatures)")}:
+                db.execute("ALTER TABLE temperatures ADD COLUMN sun REAL")
+            # Meter readings from HomeWizard exports, kept apart from our own.
+            columns = ", ".join(f"{c} REAL" for c in COUNTERS.values())
+            db.execute(f"CREATE TABLE IF NOT EXISTS imported (ts INTEGER PRIMARY KEY, {columns})")
         db.close()
+        self.lock, self.known, self.version = threading.Lock(), {}, 0
 
     def connect(self):
         db = sqlite3.connect(self.path, timeout=10)
@@ -181,23 +188,101 @@ class Store:
         finally:
             db.close()
 
-    def save_temperatures(self, place, days):
-        """Keep daily averages, because the weather service only looks back three months here."""
+    def add_imported(self, rows):
+        """Keep readings from an export. Electricity and gas come in separate files, so fill in per counter."""
+        columns = list(COUNTERS.values())
+        marks = ",".join("?" * (len(columns) + 1))
+        fill = ", ".join(f"{c} = COALESCE(excluded.{c}, {c})" for c in columns)
         db = self.connect()
         try:
             with db:
-                db.executemany("INSERT OR REPLACE INTO temperatures VALUES (?, ?, ?)",
-                               [(place, day.isoformat(), temp) for day, temp in days.items()])
+                db.executemany(f"INSERT INTO imported (ts, {', '.join(columns)}) VALUES ({marks}) "
+                               f"ON CONFLICT (ts) DO UPDATE SET {fill}",
+                               [(ts, *(values.get(c) for c in columns)) for ts, values in rows])
+        finally:
+            db.close()
+        with self.lock:
+            self.known = {}
+            self.version += 1
+
+    def first(self):
+        """The first reading by this app."""
+        db = self.connect()
+        try:
+            row = db.execute("SELECT * FROM readings ORDER BY ts LIMIT 1").fetchone()
+            return dict(row) if row else None
+        finally:
+            db.close()
+
+    def midnights(self, now):
+        """date -> the counters at the start of that day, from our own readings or else an export."""
+        with self.lock:
+            known, version = dict(self.known), self.version
+        result, final = {}, {}
+        db = self.connect()
+        try:
+            oldest = [row[0] for table in ("readings", "imported") for row in db.execute(f"SELECT MIN(ts) FROM {table}")]
+            oldest = min((ts for ts in oldest if ts is not None), default=None)
+            day, today = date.fromtimestamp(now if oldest is None else oldest), date.fromtimestamp(now)
+            while day <= today:
+                if day in known:
+                    values = known[day]
+                else:
+                    ts = int(datetime(day.year, day.month, day.day).timestamp())
+                    own, values = reading_at(db, ts) or {}, imported_at(db, ts)
+                    values.update({c: own[c] for c in COUNTERS.values() if own.get(c) is not None})
+                    if ts < now - 2 * BRIDGE:  # no later reading can change this
+                        final[day] = values
+                if values:
+                    result[day] = values
+                day += timedelta(days=1)
+        finally:
+            db.close()
+        with self.lock:
+            if version == self.version:
+                self.known.update(final)
+        return result
+
+    def nights(self, now, count=14):
+        """Average import in watts from 01:00 to 05:00, for the last nights that are known."""
+        today, loads = datetime.fromtimestamp(now).replace(hour=0, minute=0, second=0, microsecond=0), []
+        db = self.connect()
+        try:
+            for n in range(60):
+                if len(loads) == count:
+                    break
+                day = today - timedelta(days=n)
+                start, end = int(day.replace(hour=1).timestamp()), int(day.replace(hour=5).timestamp())
+                if end > now:
+                    continue
+                a, b = reading_at(db, start), reading_at(db, end)
+                if a and b and a["import_kwh"] is not None and b["import_kwh"] is not None:
+                    loads.append((b["import_kwh"] - a["import_kwh"]) * 3600000 / (end - start))
+        finally:
+            db.close()
+        return loads
+
+    def save_weather(self, place, days):
+        """Keep daily averages, so the history does not depend on the weather service."""
+        db = self.connect()
+        try:
+            with db:
+                db.executemany("INSERT OR REPLACE INTO temperatures (place, day, temp, sun) VALUES (?, ?, ?, ?)",
+                               [(place, day.isoformat(), v["temp"], v["sun"]) for day, v in days.items()])
+        finally:
+            db.close()
+
+    def sky(self, place):
+        """date -> outdoor temperature and sunshine (kWh/m²)."""
+        db = self.connect()
+        try:
+            return {date.fromisoformat(r["day"]): {"temp": r["temp"], "sun": r["sun"]}
+                    for r in db.execute("SELECT day, temp, sun FROM temperatures WHERE place = ?", (place,))}
         finally:
             db.close()
 
     def temperatures(self, place):
-        db = self.connect()
-        try:
-            return {date.fromisoformat(r["day"]): r["temp"]
-                    for r in db.execute("SELECT day, temp FROM temperatures WHERE place = ?", (place,))}
-        finally:
-            db.close()
+        return {day: v["temp"] for day, v in self.sky(place).items() if v["temp"] is not None}
 
     def add_thermostat(self, ts, reading):
         db = self.connect()
@@ -367,30 +452,16 @@ class Store:
             "whole": whole,
         }
 
-    def full_days(self, now, max_gap, count=30):
+    def full_days(self, now, count=None):
         """Usage of each finished day whose midnights are known or can be estimated."""
-        midnight, days = datetime.fromtimestamp(now).replace(hour=0, minute=0, second=0, microsecond=0), {}
-        edges = [int((midnight - timedelta(days=n)).timestamp()) for n in range(count - 1, -1, -1)]
-        db = self.connect()
-        try:
-            oldest = db.execute("SELECT MIN(ts) FROM readings").fetchone()[0]
-            edges = [e for e in edges if oldest is not None and e >= oldest - 86400]
-            at = [reading_at(db, e) for e in edges]
-        finally:
-            db.close()
-        for start, end, before, after in zip(edges, edges[1:], at, at[1:]):
-            if before and after:
-                days[datetime.fromtimestamp(start).date()] = {
-                    "gas": difference(before, after, "gas_m3"),
-                    "export": difference(before, after, "export_kwh"),
-                }
-        return days
+        days = history_module.daily(self.midnights(now))
+        return {day: use for day, use in days.items() if count is None or (date.fromtimestamp(now) - day).days < count}
 
 
 # Longest stretch without readings that a day boundary may fall in. The
 # counters only go up, so the reading at the boundary can be estimated from
 # the readings either side; the gas meter itself only updates every 5 minutes.
-BRIDGE = 3600
+BRIDGE = 7200
 
 
 def reading_at(db, ts, bridge=BRIDGE):
@@ -409,12 +480,22 @@ def reading_at(db, ts, bridge=BRIDGE):
     return estimate
 
 
+def imported_at(db, ts, bridge=BRIDGE):
+    """The same from an export. Gas and electricity can be at different moments there."""
+    values = {}
+    for column in COUNTERS.values():
+        before = db.execute(f"SELECT ts, {column} AS v FROM imported WHERE ts BETWEEN ? AND ? AND {column} IS NOT NULL "
+                            "ORDER BY ts DESC LIMIT 1", (ts - bridge, ts)).fetchone()
+        after = before and db.execute(f"SELECT ts, {column} AS v FROM imported WHERE ts BETWEEN ? AND ? AND {column} IS NOT NULL "
+                                      "ORDER BY ts LIMIT 1", (ts, before["ts"] + bridge)).fetchone()
+        if after:
+            share = (ts - before["ts"]) / ((after["ts"] - before["ts"]) or 1)
+            values[column] = before["v"] + (after["v"] - before["v"]) * share
+    return values
+
+
 # name in the API -> stored counter
-COUNTERS = {
-    "import": "import_kwh", "import_t1": "import_t1_kwh", "import_t2": "import_t2_kwh",
-    "export": "export_kwh", "export_t1": "export_t1_kwh", "export_t2": "export_t2_kwh",
-    "gas": "gas_m3",
-}
+COUNTERS = history_module.KINDS
 
 
 def find_peak(db, start, end):
@@ -558,7 +639,10 @@ class Server(ThreadingHTTPServer):
         self.server_name, self.server_port = self.server_address[:2]
 
 
-def make_handler(store, poller, weather, thermostat):
+def make_handler(store, poller, weather, thermostat, importer):
+    def sky():
+        return store.sky(weather.place) if weather else {}
+
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             url = urlparse(self.path)
@@ -588,7 +672,7 @@ def make_handler(store, poller, weather, thermostat):
                     self.reply_json({"enabled": bool(weather), "error": weather and weather.error})
                 else:
                     now = int(time.time())
-                    days = store.full_days(now, max(120, poller.interval * 4))
+                    days = store.full_days(now, 30)
                     self.reply_json({
                         "enabled": True,
                         "error": weather.error,
@@ -601,10 +685,34 @@ def make_handler(store, poller, weather, thermostat):
                     self.reply_json({"enabled": False})
                 else:
                     now = int(time.time())
-                    days = store.full_days(now, max(120, poller.interval * 4), 731)
+                    days = store.full_days(now)
                     indoor = store.indoor_days(now) if thermostat.enabled else {}
                     self.reply_json({"enabled": True, **weather_module.heating(
                         days, store.temperatures(weather.place), datetime.fromtimestamp(now).date(), indoor)})
+            elif url.path == "/api/compare":
+                query = parse_qs(url.query)
+                by, month = query.get("by", ["month"])[0], query.get("month", [None])[0]
+                if by not in ("day", "week", "month", "season", "year") or month not in (None, *map(str, range(1, 13))):
+                    self.reply_json({"error": "unknown period or month"}, 400)
+                else:
+                    now = int(time.time())
+                    midnights, today = store.midnights(now), date.fromtimestamp(now)
+                    self.reply_json({
+                        "by": by, "month": int(month or today.month),
+                        "periods": history_module.compare(midnights, sky(), today, by, int(month or today.month)),
+                        "first": min(midnights).isoformat() if midnights else None,
+                        "full_days": len(history_module.daily(midnights)),
+                        "imports": list(importer.files.values()),
+                    })
+            elif url.path == "/api/insights":
+                now = int(time.time())
+                midnights, today, weather_days = store.midnights(now), date.fromtimestamp(now), sky()
+                self.reply_json({
+                    "insights": history_module.insights(midnights, weather_days, today, read_prices(), store.nights(now)),
+                    "scatter": history_module.scatter(midnights, weather_days, today),
+                })
+            elif url.path == "/days.csv":
+                self.reply_days()
             elif url.path == "/api/summary":
                 self.reply_json(store.summary(int(time.time()), max(120, poller.interval * 4)))
             elif url.path == "/api/home-assistant":
@@ -662,13 +770,30 @@ def make_handler(store, poller, weather, thermostat):
             buffer.flush()
             buffer.detach()
 
+        def reply_days(self):
+            """The whole history, one line per day."""
+            now = int(time.time())
+            out = io.StringIO(newline="")
+            table, midnights, weather_days = csv.writer(out), store.midnights(now), sky()
+            names = {"import": "import_kwh", "export": "export_kwh", "gas": "gas_m3"}
+            table.writerow(["date", *names.values(), *(f"meter_{c}_at_start" for c in COUNTERS.values()), "outdoor_c", "sunshine_kwh_m2"])
+            days = history_module.daily(midnights)
+            for day in sorted(midnights):
+                air = weather_days.get(day, {})
+                table.writerow([day.isoformat(), *(days.get(day, {}).get(k) for k in names),
+                                *(None if midnights[day].get(c) is None else round(midnights[day][c], 3) for c in COUNTERS.values()),
+                                *(None if air.get(k) is None else round(air[k], 2) for k in ("temp", "sun"))])
+            self.reply(200, out.getvalue().encode(), "text/csv; charset=utf-8", "p1-days.csv")
+
         def reply_json(self, value, status=200):
             self.reply(status, json.dumps(value).encode(), "application/json")
 
-        def reply(self, status, body, content_type):
+        def reply(self, status, body, content_type, download=None):
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
+            if download:
+                self.send_header("Content-Disposition", f'attachment; filename="{download}"')
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(body)
@@ -714,22 +839,37 @@ def main():
         import_readings()
     store = Store(args.db)
     if weather:
-        def keep_temperatures():
-            today = date.today()
-            store.save_temperatures(weather.place, {d: v["temp"] for d, v in weather.days().items() if d < today})
-        weather.on_data = keep_temperatures
+        def keep_weather():
+            now, today = time.time(), date.today()
+            store.save_weather(weather.place, {d: v for d, v in weather.days().items() if d < today})
+            # Past weather for the whole history, and three years for a normal year.
+            oldest = min([*store.midnights(int(now)), today - timedelta(days=3 * 365)])
+            known = store.sky(weather.place)
+            missing = [d for d in (oldest + timedelta(days=n) for n in range((today - oldest).days - 5))
+                       if d not in known or known[d]["sun"] is None]
+            if missing and weather.archive_due(missing[0]):
+                try:
+                    past = weather.archive(missing[0], missing[-1])
+                except Exception as exc:  # today's weather still works
+                    weather.next_archive = 0
+                    print(f"Could not read past weather: {exc}", flush=True)
+                    return
+                store.save_weather(weather.place, {d: past[d] for d in missing if d in past})
+        weather.on_data = keep_weather
     try:
         alerts = Alerts(store, config.get("alerts") or {}, time.time())
     except (TypeError, ValueError, AttributeError) as exc:
         parser.error(f"the alerts in config.json are not valid: {exc}")
     poller = Poller(f"http://{args.meter}/api/v1/data", args.interval, store, alerts)
     thermostat = thermostat_module.Thermostat(store)
-    server.RequestHandlerClass = make_handler(store, poller, weather, thermostat)
+    importer = history_module.Importer(Path(args.db).resolve().parent / "import", store)
+    server.RequestHandlerClass = make_handler(store, poller, weather, thermostat, importer)
     if thermostat.pairing and not thermostat_module.AVAILABLE:
         print("The thermostat is paired, but the package 'cryptography' is missing: pip install cryptography", flush=True)
     if thermostat.enabled:
         thermostat.start()
     poller.start()
+    importer.start()
     if weather:
         weather.start()
     print(f"Reading {args.meter} every {args.interval} s. Dashboard: http://localhost:{args.port}", flush=True)
