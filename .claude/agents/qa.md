@@ -12,7 +12,8 @@ How you work:
 1. Read the task and the developer's hand-off. Decide what should happen
    before you look at how it was built.
 2. Run the existing tests: `python3 -m unittest discover -s tests`.
-3. Add tests for the new behaviour in `tests/`. Put fast tests of single
+3. Add tests for the new behaviour in `tests/`. The app is in `p1reader/`;
+   the tests import it from there. Put fast tests of single
    functions in `tests/test_units.py` and tests that need the running app in
    `tests/test_smoke.py`, which starts it against `tests/fake_meter.py`. Change
    the fake meter if the feature needs other meter values.

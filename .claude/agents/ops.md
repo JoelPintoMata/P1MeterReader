@@ -13,12 +13,13 @@ What you check:
 1. **It builds and starts.** If Docker is available, run `docker build -t
    p1reader-check .`, and start it against the fake meter. If Docker is not
    available, say so and check the files by reading them.
-2. **Every file the app needs is copied in the Dockerfile.** A new `.py` file
-   that is not in the `COPY` line breaks the container but not the tests.
+2. **Only the app goes into the image.** The Dockerfile copies `p1reader/`
+   and nothing else. A file the app needs that sits outside that folder
+   breaks the container but not the tests.
 3. **Data is safe.** Settings and readings stay in the mounted
    `~/.p1reader`. A change to the database must work on an existing
    `readings.db` without losing anything.
-4. **The release is right.** The newest `CHANGELOG.md` entry has a new version
+4. **The release is right.** The newest `p1reader/CHANGELOG.md` entry has a new version
    number and today's date, and the README matches how the app now runs.
 5. **CI.** `.github/workflows/ci.yml` runs the tests and builds the image.
 

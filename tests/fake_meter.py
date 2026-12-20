@@ -1,7 +1,7 @@
 """A pretend HomeWizard P1 meter, so the app can be tested without the real one.
 
 Run it alone with: python3 tests/fake_meter.py 8399
-Then start the app with: python3 app.py --meter 127.0.0.1:8399
+Then start the app with: python3 p1reader/app.py --meter 127.0.0.1:8399
 """
 import json
 import sys

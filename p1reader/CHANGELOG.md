@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.15.1 - 2026-12-20
+
+- The app's files are now in the folder `p1reader`. Start it with `python3 p1reader/app.py`. Docker works as before.
+- Tests, and checks on GitHub for every change.
+
 ## 1.15.0 - 2026-12-20
 
 - "Insights": this year against last year, an average day per season, solar against consumption, gas against the weather, what always runs at night, and weekends against weekdays. Each says what it still needs when there is too little data.

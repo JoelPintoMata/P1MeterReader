@@ -71,8 +71,8 @@ On macOS or Linux:
 git clone https://github.com/JoelPintoMata/P1MeterReader.git
 cd P1MeterReader
 mkdir -p ~/.p1reader
-cp config.example.json ~/.p1reader/config.json
-cp prices.example.json ~/.p1reader/prices.json
+cp p1reader/config.example.json ~/.p1reader/config.json
+cp p1reader/prices.example.json ~/.p1reader/prices.json
 ```
 
 On Windows, in PowerShell:
@@ -81,8 +81,8 @@ On Windows, in PowerShell:
 git clone https://github.com/JoelPintoMata/P1MeterReader.git
 cd P1MeterReader
 mkdir $HOME\.p1reader
-copy config.example.json $HOME\.p1reader\config.json
-copy prices.example.json $HOME\.p1reader\prices.json
+copy p1reader\config.example.json $HOME\.p1reader\config.json
+copy p1reader\prices.example.json $HOME\.p1reader\prices.json
 ```
 
 `~` below means your home folder, such as `C:\Users\you` on Windows.
@@ -100,14 +100,14 @@ Your settings and readings (`readings.db`) stay in `~/.p1reader`, outside the re
 ## Start
 
 ```bash
-python3 app.py
+python3 p1reader/app.py
 ```
 
-On Windows, use `py app.py`.
+On Windows, use `py p1reader\app.py`.
 
-Open http://localhost:8321. Stop the app with Ctrl+C. Restart it after changing `config.json`, `app.py` or `weather.py`.
+Open http://localhost:8321. Stop the app with Ctrl+C. Restart it after changing `config.json` or any file in `p1reader`.
 
-On a Mac, if `python3` cannot find the `.local` name, try `/usr/bin/python3 app.py` or use the IP address.
+On a Mac, if `python3` cannot find the `.local` name, try `/usr/bin/python3 p1reader/app.py` or use the IP address.
 
 ## Run in Docker
 
@@ -164,7 +164,7 @@ By default only your own computer can open the dashboard. To open it to the othe
 
 - **Docker with compose:** put `P1_BIND=0.0.0.0` in `.env` and run `docker compose up -d --build`.
 - **Docker without compose:** use `-p 8321:8321` instead of `-p 127.0.0.1:8321:8321`.
-- **Without Docker:** start with `python3 app.py --host 0.0.0.0`.
+- **Without Docker:** start with `python3 p1reader/app.py --host 0.0.0.0`.
 
 Then open `http://<your computer's IP address>:8321` on the other device. To find the address, run `ipconfig getifaddr en0` on a Mac with Wi-Fi, `ipconfig` on Windows or `hostname -I` on Linux. On a Mac, `http://<computer name>.local:8321` usually works too. The computer has to be on and awake.
 
@@ -214,11 +214,11 @@ HomeKit allows one owner, so the thermostat cannot stay in Apple Home. The Resid
    docker compose exec -it -e HOMEKIT_FF=1 p1reader python thermostat.py pair Tstat-XXXXXX.local
    ```
 
-   Without Docker, install the package first with `pip install cryptography`, then run `python3 thermostat.py pair Tstat-XXXXXX.local`.
+   Without Docker, install the package first with `pip install cryptography`, then run `python3 p1reader/thermostat.py pair Tstat-XXXXXX.local`.
 5. Type the 8 digits that the thermostat shows on its display. The code changes with every attempt, and the code on the sticker does not work.
 6. Restart the app (`docker compose restart`).
 
-The pairing is saved in `~/.p1reader/thermostat.json`, readable only by you. To undo it, run `python thermostat.py unpair` the same way.
+The pairing is saved in `~/.p1reader/thermostat.json`, readable only by you. To undo it, run `python thermostat.py unpair` the same way (`python3 p1reader/thermostat.py unpair` without Docker).
 
 ## Alerts
 
@@ -285,6 +285,8 @@ The meter sends usage but no prices, so the euro amounts use `prices.json`. Fill
 
 ## Working on the code
 
+The app is in `p1reader/`. Everything else at the top level is for developing it: `tests/`, `.claude/`, `.github/` and `docs/`.
+
 Run the tests with `python3 -m unittest discover -s tests`. They use a fake meter and a temporary folder, so they need no meter and never touch `~/.p1reader`.
 
 The repository is set up for [Claude Code](https://claude.com/claude-code) as a team of four agents: developer, QA, security and ops. [docs/harness.md](docs/harness.md) explains how that works.
@@ -303,4 +305,4 @@ The repository is set up for [Claude Code](https://claude.com/claude-code) as a 
 - The "?" buttons on the page explain what each value, graph and control means.
 - Power is the net flow at the grid connection. Negative means export.
 - The weather comes from [Open-Meteo](https://open-meteo.com/). Only your coordinates, rounded to two decimals, are sent. Links between weather and daily gas or export need 7 full days of readings.
-- The version on the page is the newest entry in [CHANGELOG.md](CHANGELOG.md).
+- The version on the page is the newest entry in [CHANGELOG.md](p1reader/CHANGELOG.md).

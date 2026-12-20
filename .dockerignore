@@ -1,9 +1,3 @@
 *
-!app.py
-!history.py
-!weather.py
-!alerts.py
-!thermostat.py
-!index.html
-!CHANGELOG.md
-!prices.example.json
+!p1reader/
+p1reader/__pycache__/

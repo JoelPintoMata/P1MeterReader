@@ -1,8 +1,20 @@
 # P1MeterReader: notes for Claude
 
 A dashboard for a HomeWizard P1 meter. Python 3.9+ with the standard library only
-(the one exception is `cryptography`, and only for `thermostat.py`). One page,
+(the one exception is `cryptography`, and only for `p1reader/thermostat.py`). One page,
 `index.html`, with no build step.
+
+## Where things are
+
+| Folder | What | Who changes it |
+|---|---|---|
+| `p1reader/` | The app: all code, `index.html`, `CHANGELOG.md`, example settings | developer |
+| `tests/` | Tests and the fake meter | qa |
+| `.claude/` | This harness: agents, the `/ship` skill, hooks, permissions | the owner |
+| `.github/`, `Dockerfile`, `compose.yaml` | CI and the container | ops |
+| `README.md`, `docs/` | For people | developer (use), ops (running it) |
+
+The Docker image only gets `p1reader/`. Nothing else is shipped.
 
 ## Rules that always apply
 
@@ -12,7 +24,7 @@ A dashboard for a HomeWizard P1 meter. Python 3.9+ with the standard library onl
   temporary home folder instead.
 - The dashboard has no login. Keep the default `--host 127.0.0.1` and the
   `127.0.0.1` port binding in `compose.yaml`.
-- The newest entry in `CHANGELOG.md` is the version shown on the page. Every
+- The newest entry in `p1reader/CHANGELOG.md` is the version shown on the page. Every
   change a user can notice gets a new entry at the top.
 - The README is written for people who are not developers: short sentences,
   plain words, and the steps in the order they are done.
@@ -26,7 +38,7 @@ its own tools and its own instructions, and starts with a clean context.
 
 | Role | Does | Can change |
 |---|---|---|
-| `developer` | Builds the feature or fix | App code, `index.html`, `CHANGELOG.md`, README |
+| `developer` | Builds the feature or fix | `p1reader/`, README |
 | `qa` | Tests it, adds tests, says pass or fail | Only `tests/` |
 | `security` | Reviews the change for leaks and risks | Nothing: it only reports |
 | `ops` | Checks it runs in Docker and CI, and is ready to release | `Dockerfile`, `compose.yaml`, `.github/`, the run sections of the README |

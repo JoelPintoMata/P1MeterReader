@@ -4,6 +4,13 @@ This repository is set up so that Claude Code works on it as a small team:
 a developer, QA, security and ops. This page explains the parts, in the order
 they matter.
 
+## Where things are
+
+The app is in `p1reader/`. That is all the Docker image gets. Everything else
+at the top level is the harness around it: `.claude/` (the roles and rules),
+`tests/`, `.github/` (CI) and `docs/`. Keeping them apart means the harness
+can change without touching the app, and the app ships without the harness.
+
 ## The ideas
 
 **Harness.** Everything around the model that decides how it works: what it
@@ -65,7 +72,7 @@ In this folder, start Claude Code (`claude`), then:
 
 - `/agents` lists the four roles.
 - `/ship <what you want>` runs the whole team.
-- "Ask the security agent to review thermostat.py" runs one role on its own.
+- "Ask the security agent to review p1reader/thermostat.py" runs one role on its own.
 - `python3 -m unittest discover -s tests` runs the tests yourself.
 
 ## Changing the team

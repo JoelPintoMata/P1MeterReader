@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import fake_meter  # noqa: E402
 
-ROOT = Path(__file__).resolve().parent.parent
+APP = Path(__file__).resolve().parent.parent / "p1reader" / "app.py"
 
 
 def free_port():
@@ -40,7 +40,7 @@ class SmokeTest(unittest.TestCase):
         env = {**os.environ, "HOME": cls.home.name, "USERPROFILE": cls.home.name}
         env.pop("P1_METER", None)
         cls.app = subprocess.Popen(
-            [sys.executable, str(ROOT / "app.py"), "--meter", f"127.0.0.1:{cls.meter.server_port}",
+            [sys.executable, str(APP), "--meter", f"127.0.0.1:{cls.meter.server_port}",
              "--port", str(cls.port), "--interval", "1", "--location", "off"],
             env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         cls.base = f"http://127.0.0.1:{cls.port}"
@@ -92,9 +92,9 @@ class SmokeTest(unittest.TestCase):
 
     def test_only_listens_on_this_computer_by_default(self):
         # The dashboard has no login, so the default must stay 127.0.0.1.
-        out = subprocess.run([sys.executable, str(ROOT / "app.py"), "--help"], capture_output=True, text=True).stdout
+        out = subprocess.run([sys.executable, str(APP), "--help"], capture_output=True, text=True).stdout
         self.assertIn("0.0.0.0", out)
-        source = (ROOT / "app.py").read_text(encoding="utf-8")
+        source = APP.read_text(encoding="utf-8")
         self.assertIn('"--host", default="127.0.0.1"', source)
 
 
