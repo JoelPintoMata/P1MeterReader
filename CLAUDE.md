@@ -12,7 +12,7 @@ A dashboard for a HomeWizard P1 meter. Python 3.9+ with the standard library onl
 | `tests/` | Tests and the fake meter | qa |
 | `.claude/` | This harness: agents, the `/ship` skill, hooks, permissions | the owner |
 | `.github/`, `Dockerfile`, `compose.yaml` | CI and the container | ops |
-| `README.md`, `docs/` | For people | developer (use), ops (running it) |
+| `README.md`, `docs/` | For people | developer (use), ops (running it); ux reviews |
 
 The Docker image only gets `p1reader/`. Nothing else is shipped.
 
@@ -31,15 +31,16 @@ The Docker image only gets `p1reader/`. Nothing else is shipped.
 - Run the tests with `python3 -m unittest discover -s tests`. They start a fake
   meter (`tests/fake_meter.py`), so no real meter or network is needed.
 
-## The team: four roles
+## The team: five roles
 
-This repository has four agents in `.claude/agents/`. Each one has its own job,
+This repository has five agents in `.claude/agents/`. Each one has its own job,
 its own tools and its own instructions, and starts with a clean context.
 
 | Role | Does | Can change |
 |---|---|---|
 | `developer` | Builds the feature or fix | `p1reader/`, README |
 | `qa` | Tests it, adds tests, says pass or fail | Only `tests/` |
+| `ux` | Reviews the page and words for plain language and simplicity | Nothing: it only reports |
 | `security` | Reviews the change for leaks and risks | Nothing: it only reports |
 | `ops` | Checks it runs in Docker and CI, and is ready to release | `Dockerfile`, `compose.yaml`, `.github/`, the run sections of the README |
 
@@ -53,11 +54,14 @@ the roles in this order. The `/ship` skill does exactly this.
 2. **qa** gets that hand-off. It returns PASS or FAIL with the failing steps.
    On FAIL, go back to step 1 with QA's report. At most three rounds, then stop
    and ask the owner.
-3. **security** gets the diff (`git diff main`). It returns a list of findings,
+3. **ux** gets the task and the hand-off, when the page, its words or the
+   README changed. It returns LOOKS GOOD or NEEDS WORK. NEEDS WORK goes back
+   to step 1. Skip it for changes nobody sees.
+4. **security** gets the diff (`git diff main`). It returns a list of findings,
    each marked BLOCKER, FIX SOON or NOTE. A BLOCKER goes back to step 1.
-4. **ops** checks that the image builds and starts, and that the version and
+5. **ops** checks that the image builds and starts, and that the version and
    changelog are right. It returns READY or NOT READY.
-5. The lead commits, pushes and reports to the owner.
+6. The lead commits, pushes and reports to the owner.
 
 Each role only sees what the lead passes to it, so every hand-off has to stand
 on its own: the task, the files, and the earlier role's report.
