@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Poll a HomeWizard P1 meter, store readings in SQLite, serve a dashboard.
 
-Standard library only. Start with: python3 app.py (Windows: py app.py)
+Standard library only. Start with: python3 p1reader/app.py (Windows: py p1reader\\app.py)
 (If another Python cannot look up the meter's .local name, pass the meter's
 IP address: --meter 192.168.x.x)
 """
@@ -29,6 +29,9 @@ from alerts import Alerts
 import thermostat as thermostat_module
 
 HERE = Path(__file__).resolve().parent
+# Before 1.7.0 settings and readings could sit beside the code, which was then
+# the top of the repository.
+OLD = HERE.parent
 # Your settings and readings live in your home folder, apart from the code.
 DATA = Path.home() / ".p1reader"
 
@@ -82,14 +85,14 @@ def import_settings():
     """Create the data folder; bring over settings kept beside the code before 1.7.0."""
     DATA.mkdir(mode=0o700, exist_ok=True)
     for name in ("config.json", "prices.json"):
-        if (HERE / name).exists() and not (DATA / name).exists():
-            shutil.copy(HERE / name, DATA / name)
+        if (OLD / name).exists() and not (DATA / name).exists():
+            shutil.copy(OLD / name, DATA / name)
             print(f"Copied {name} to {DATA}", flush=True)
 
 
 def import_readings():
     """Bring over readings kept beside the code before 1.7.0. The old file stays."""
-    old, new = HERE / "readings.db", DATA / "readings.db"
+    old, new = OLD / "readings.db", DATA / "readings.db"
     if not old.exists() or new.exists():
         return
     part = DATA / "readings.db.part"
