@@ -1,0 +1,51 @@
+# P1MeterReader: notes for Claude
+
+A dashboard for a HomeWizard P1 meter. Python 3.9+ with the standard library only
+(the one exception is `cryptography`, and only for `thermostat.py`). One page,
+`index.html`, with no build step.
+
+## Rules that always apply
+
+- Standard library only. Ask before adding any package.
+- Never read, change or print anything in `~/.p1reader`. It holds the owner's
+  meter, alert address, thermostat pairing keys and readings. Tests use a
+  temporary home folder instead.
+- The dashboard has no login. Keep the default `--host 127.0.0.1` and the
+  `127.0.0.1` port binding in `compose.yaml`.
+- The newest entry in `CHANGELOG.md` is the version shown on the page. Every
+  change a user can notice gets a new entry at the top.
+- The README is written for people who are not developers: short sentences,
+  plain words, and the steps in the order they are done.
+- Run the tests with `python3 -m unittest discover -s tests`. They start a fake
+  meter (`tests/fake_meter.py`), so no real meter or network is needed.
+
+## The team: four roles
+
+This repository has four agents in `.claude/agents/`. Each one has its own job,
+its own tools and its own instructions, and starts with a clean context.
+
+| Role | Does | Can change |
+|---|---|---|
+| `developer` | Builds the feature or fix | App code, `index.html`, `CHANGELOG.md`, README |
+| `qa` | Tests it, adds tests, says pass or fail | Only `tests/` |
+| `security` | Reviews the change for leaks and risks | Nothing: it only reports |
+| `ops` | Checks it runs in Docker and CI, and is ready to release | `Dockerfile`, `compose.yaml`, `.github/`, the run sections of the README |
+
+## How work moves between them
+
+For any change bigger than a typo, the main session acts as the lead and runs
+the roles in this order. The `/ship` skill does exactly this.
+
+1. **developer** gets the task and returns a short hand-off: what changed,
+   which files, and what to test.
+2. **qa** gets that hand-off. It returns PASS or FAIL with the failing steps.
+   On FAIL, go back to step 1 with QA's report. At most three rounds, then stop
+   and ask the owner.
+3. **security** gets the diff (`git diff main`). It returns a list of findings,
+   each marked BLOCKER, FIX SOON or NOTE. A BLOCKER goes back to step 1.
+4. **ops** checks that the image builds and starts, and that the version and
+   changelog are right. It returns READY or NOT READY.
+5. The lead commits, pushes and reports to the owner.
+
+Each role only sees what the lead passes to it, so every hand-off has to stand
+on its own: the task, the files, and the earlier role's report.

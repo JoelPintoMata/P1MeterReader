@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # The oldest Python the README promises, and the one in the Dockerfile.
+        python: ["3.9", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Tests
+        run: python -m unittest discover -s tests -v
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build -t p1reader .
+      - name: Start it against the fake meter
+        run: |
+          python3 tests/fake_meter.py 8399 &
+          docker run -d --name p1reader --network host -e P1_METER=127.0.0.1:8399 p1reader --interval 2
+          for i in $(seq 1 20); do
+            if curl -fs http://127.0.0.1:8321/api/latest | grep -q '"power_w": 450'; then
+              echo "The container reads the fake meter"; exit 0
+            fi
+            sleep 1
+          done
+          docker logs p1reader
+          exit 1

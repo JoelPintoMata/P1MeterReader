@@ -283,6 +283,12 @@ The meter sends usage but no prices, so the euro amounts use `prices.json`. Fill
 - Feed-in fees and fixed costs are not included.
 - The euro amounts for the meter totals apply today's price to everything since the meter started. They are not what you paid.
 
+## Working on the code
+
+Run the tests with `python3 -m unittest discover -s tests`. They use a fake meter and a temporary folder, so they need no meter and never touch `~/.p1reader`.
+
+The repository is set up for [Claude Code](https://claude.com/claude-code) as a team of four agents: developer, QA, security and ops. [docs/harness.md](docs/harness.md) explains how that works.
+
 ## Good to know
 
 - The meter keeps no history, so the graphs only cover the time the app was running. Keep the computer from sleeping, or run the app on one that is always on, such as a Raspberry Pi or NAS. On a Mac, use System Settings, Energy (or Battery, Power adapter): "Prevent automatic sleeping when the display is off". Gaps of up to two hours around midnight are bridged by estimating the reading at midnight.

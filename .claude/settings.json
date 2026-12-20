@@ -1,0 +1,30 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 -m unittest:*)",
+      "Bash(git diff:*)",
+      "Bash(git status)",
+      "Bash(docker build:*)"
+    ],
+    "deny": [
+      "Read(~/.p1reader/**)",
+      "Edit(~/.p1reader/**)",
+      "Read(./.env)",
+      "Read(./config.json)",
+      "Read(./prices.json)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/check_python.py\""
+          }
+        ]
+      }
+    ]
+  }
+}
