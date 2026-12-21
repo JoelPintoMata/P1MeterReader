@@ -158,7 +158,7 @@ def insights(weather, reading, full_days, now):
     current, out = weather.data["current"], []
     sun, power = current["shortwave_radiation"], (reading or {}).get("power_w")
     if power is not None and now - reading["ts"] < 300:
-        flow = f"exporting {-power:.0f} W" if power < 0 else f"importing {power:.0f} W"
+        flow = f"sending back {-power:.0f} W" if power < 0 else f"using {power:.0f} W from the grid"
         if sun < 50:
             out.append(f"There is almost no sunlight ({sun:.0f} W/m²), so solar panels would add little. You are {flow}.")
         elif power < 0:
@@ -181,12 +181,12 @@ def insights(weather, reading, full_days, now):
 
     matched = [(days[d], use) for d, use in full_days.items() if d in days]
     if len(matched) < MIN_DAYS:
-        out.append(f"Links between weather and daily gas or export need {MIN_DAYS} full days of readings. "
+        out.append(f"Links between weather and daily gas or electricity sent back need {MIN_DAYS} full days of readings. "
                    f"You have {len(matched)} so far.")
         return out
     for key, factor, sign, good, bad in (
         ("gas", "temp", -1, "Each degree colder went with about {:.2f} m³ more gas a day", "gas use and temperature"),
-        ("export", "sun", 1, "Each extra kWh/m² of sunshine went with about {:.1f} kWh more export a day", "export and sunshine"),
+        ("export", "sun", 1, "Each extra kWh/m² of sunshine went with about {:.1f} kWh more sent back a day", "electricity sent back and sunshine"),
     ):
         pairs = [(w[factor], use[key]) for w, use in matched if use[key] is not None]
         result = fit(pairs) if len(pairs) >= MIN_DAYS else None

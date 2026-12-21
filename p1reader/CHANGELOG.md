@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.15.2 - 2026-12-21
+
+- Plain words for electricity on the page: "Import" is now "From the grid" and "Export" is now "Sent back", in the totals, graphs, legends, tables, insights and help texts.
+
 ## 1.15.1 - 2026-12-20
 
 - The app's files are now in the folder `p1reader`. Start it with `python3 p1reader/app.py`. Docker works as before.
