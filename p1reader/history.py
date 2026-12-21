@@ -267,7 +267,7 @@ def insights(midnights, sky, today, prices, nights):
     # This year against last year, over days that are known in both.
     def versus(dates):
         parts, count = [], 0
-        for kind, name, unit in (("import", "electricity from the grid", "kWh"), ("export", "electricity exported", "kWh"), ("gas", "gas", "m³")):
+        for kind, name, unit in (("import", "electricity from the grid", "kWh"), ("export", "electricity sent back", "kWh"), ("gas", "gas", "m³")):
             pairs = matched(days, dates, kind)
             now, then = sum(p[1] for p in pairs), sum(p[2] for p in pairs)
             if len(pairs) >= MIN_DAYS and then > 0:
@@ -306,7 +306,7 @@ def insights(midnights, sky, today, prices, nights):
         return sum(values) / len(values) if len(values) >= 14 else None
     lines = []
     for slot in sorted(seasons):
-        parts = [f"{mean(seasons[slot], kind):.1f} {unit}" for kind, unit in (("import", "kWh imported"), ("export", "kWh exported"), ("gas", "m³ of gas"))
+        parts = [f"{mean(seasons[slot], kind):.1f} {unit}" for kind, unit in (("import", "kWh from the grid"), ("export", "kWh sent back"), ("gas", "m³ of gas"))
                  if mean(seasons[slot], kind) is not None]
         if parts:
             lines.append(f"{SEASONS[slot - 1]}: {', '.join(parts)}")
@@ -323,11 +323,11 @@ def insights(midnights, sky, today, prices, nights):
         taken, given = sum(a for a, _ in flows), sum(b for _, b in flows)
         plus = sum(b > a for a, b in flows)
         text = [f"Over the last {len(flows)} known days you took {taken:,.0f} kWh from the grid and sent back {given:,.0f} kWh. "
-                f"On {plus} of those days you exported more than you imported."]
+                f"On {plus} of those days you sent back more than you took."]
         pairs = [(sky[d]["sun"], days[d]["export"]) for d in days if d in sky and sky[d]["sun"] is not None and days[d]["export"] is not None]
         line = fit(pairs) if len(pairs) >= 14 and max(x for x, _ in pairs) - min(x for x, _ in pairs) >= 1.5 else None
         if line and line[1] >= 0.5:
-            text.append(f"Each extra kWh/m² of sunshine went with about {line[0]:.1f} kWh more export a day.")
+            text.append(f"Each extra kWh/m² of sunshine went with about {line[0]:.1f} kWh more sent back a day.")
         elif len(pairs) >= 14:
             text.append("The days so far are too alike in sunshine, or too dark, to say what sun adds.")
         text.append("What your panels make and you use directly is not in here: the meter cannot see it.")
@@ -373,7 +373,7 @@ def insights(midnights, sky, today, prices, nights):
     free, work = [v for d, v in last if d.weekday() >= 5], [v for d, v in last if d.weekday() < 5]
     if len(free) >= 4 and len(work) >= 8 and sum(work):
         a, b = sum(free) / len(free), sum(work) / len(work)
-        add("week", "Weekends and weekdays", f"On a weekend day you import {a:.1f} kWh on average, {percent(a, b)} on a weekday ({b:.1f} kWh). "
+        add("week", "Weekends and weekdays", f"On a weekend day you use {a:.1f} kWh from the grid on average, {percent(a, b)} on a weekday ({b:.1f} kWh). "
             f"This is over {len(free)} weekend days and {len(work)} weekdays in the last three months.")
     else:
         add("week", "Weekends and weekdays", f"This needs 4 weekend days and 8 weekdays. You have {len(free)} and {len(work)}.", False)

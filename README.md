@@ -3,16 +3,16 @@
 A small web dashboard for the [HomeWizard P1 meter](https://www.homewizard.com/p1-meter/). It reads the meter over your own network, stores the readings on your computer and shows:
 
 - current power, meter totals and today's totals, in euros and in kWh or m³
-- graphs of net power, electricity import and export, and gas for the last hour, 24 hours, 7 days or 30 days
+- graphs of net power, electricity from the grid and sent back, and gas for the last hour, 24 hours, 7 days or 30 days
 - a comparison with up to three earlier periods
 - graphs of power, voltage and current per phase
-- the highest 15 minutes of import, worked out from the readings
+- the highest 15 minutes of use from the grid, worked out from the readings
 - a daily and weekly summary, alerts, and CSV download
 - power quality: failures, the log of long failures, voltage dips and voltage peaks
 - how well your home holds heat: gas use per degree below 18 °C
 - your thermostat's indoor temperature, setpoint and heating, read over HomeKit
 - insights, and comparisons per year, season, month, week and day
-- the current weather, and how it relates to your gas use and export
+- the current weather, and how it relates to your gas use and the electricity you send back
 
 It is written in Python with the standard library only, so there is nothing to install besides Python 3.9 or newer. It is written for macOS, Windows and Linux, but has only been tested on macOS.
 
@@ -224,7 +224,7 @@ The pairing is saved in `~/.p1reader/thermostat.json`, readable only by you. To 
 
 The page shows an alert, and keeps a list of them, when:
 
-- you import `high_power_w` watts or more on average over 5 minutes (default 5000), or
+- you use `high_power_w` watts from the grid or more on average over 5 minutes (default 5000), or
 - the meter has not answered for `offline_minutes` minutes (default 5).
 
 Set either to `0` to turn it off. The settings are in `alerts` in `~/.p1reader/config.json`; restart the app after a change. The app can only notice things while it is running, so it cannot warn you that the computer itself is off.
@@ -297,12 +297,12 @@ The repository is set up for [Claude Code](https://claude.com/claude-code) as a 
 - After a break, the first bar also includes what was used during the break. Its tooltip and the table say so.
 - Earlier periods in a comparison stop at the same point as the current one, so the totals cover equal time.
 - "Today" counts from midnight. If the app was not running then, it counts from the first reading and says since when.
-- The highest 15 minutes is the highest average import over a clock quarter. Quarters with under 13 minutes of readings do not count, so it is not the meter's own peak demand figure.
+- The highest 15 minutes is the highest average use from the grid over a clock quarter. Quarters with under 13 minutes of readings do not count, so it is not the meter's own peak demand figure.
 - Voltage, current and the split per tariff are recorded from version 1.9.0. The power per phase was already stored before that.
 - The failure log comes from the meter's raw telegram, which the app reads once an hour. The counts run since the meter was installed.
 - Version 1.9.0 adds columns to `readings.db` on its first start. Older versions cannot add readings to it afterwards, so back up the file first if you may want to go back.
 - The buttons above a graph switch between power, electricity and gas, and between power, voltage and current per phase. Your browser remembers the choice.
 - The "?" buttons on the page explain what each value, graph and control means.
-- Power is the net flow at the grid connection. Negative means export.
-- The weather comes from [Open-Meteo](https://open-meteo.com/). Only your coordinates, rounded to two decimals, are sent. Links between weather and daily gas or export need 7 full days of readings.
+- Power is the net flow at the grid connection. Negative means you send power back to the grid.
+- The weather comes from [Open-Meteo](https://open-meteo.com/). Only your coordinates, rounded to two decimals, are sent. Links between weather and daily gas or electricity sent back need 7 full days of readings.
 - The version on the page is the newest entry in [CHANGELOG.md](p1reader/CHANGELOG.md).

@@ -107,8 +107,8 @@ th:first-child, td:first-child { text-align: left; }
   <p id="alert" role="alert" hidden></p>
   <section class="now" aria-label="Current readings">
     <div class="card"><div class="label" id="power-label" data-help="power">Power now</div><div class="hero" id="power">–</div><div class="sub" id="phases" data-help="phases"></div><div class="sub" id="tariff" data-help="tariff"></div></div>
-    <div class="card"><div class="label" data-help="import">Imported in total</div><div class="value" id="import">–</div><div class="sub" id="import-eur"></div><div class="sub" id="import-split" data-help="split"></div><div class="today" id="import-today" hidden><span class="label" data-help="today"></span><b></b><span class="sub"></span></div></div>
-    <div class="card"><div class="label" data-help="export">Exported in total</div><div class="value" id="export">–</div><div class="sub" id="export-eur"></div><div class="sub" id="export-split" data-help="split"></div><div class="today" id="export-today" hidden><span class="label" data-help="today"></span><b></b><span class="sub"></span></div></div>
+    <div class="card"><div class="label" data-help="import">Total from the grid</div><div class="value" id="import">–</div><div class="sub" id="import-eur"></div><div class="sub" id="import-split" data-help="split"></div><div class="today" id="import-today" hidden><span class="label" data-help="today"></span><b></b><span class="sub"></span></div></div>
+    <div class="card"><div class="label" data-help="export">Total sent back</div><div class="value" id="export">–</div><div class="sub" id="export-eur"></div><div class="sub" id="export-split" data-help="split"></div><div class="today" id="export-today" hidden><span class="label" data-help="today"></span><b></b><span class="sub"></span></div></div>
     <div class="card"><div class="label" data-help="gas">Gas in total</div><div class="value" id="gas">–</div><div class="sub" id="gas-eur"></div><div class="today" id="gas-today" hidden><span class="label" data-help="today"></span><b></b><span class="sub"></span></div></div>
   </section>
   <p class="status" id="prices" data-help="euro" style="margin:8px 0 0"></p>
@@ -152,7 +152,7 @@ th:first-child, td:first-child { text-align: left; }
       <select id="v-by"><option value="year">Year</option><option value="season">Season</option><option value="month" selected>Month</option><option value="week">Week</option><option value="day">Day</option></select>
       <label for="v-month">in</label><select id="v-month"></select>
       <label for="v-kind">Show</label>
-      <select id="v-kind"><option value="import">Import</option><option value="export">Export</option><option value="gas">Gas</option><option value="net">Net cost</option></select>
+      <select id="v-kind"><option value="import">From the grid</option><option value="export">Sent back</option><option value="gas">Gas</option><option value="net">Net cost</option></select>
       <label for="v-how">as</label>
       <select id="v-how"><option value="total">Total</option><option value="average">Average per day</option></select>
       <a href="/days.csv" style="color:inherit">Download every day</a>
@@ -189,8 +189,8 @@ th:first-child, td:first-child { text-align: left; }
         <button type="button" role="tab" id="tab-gas" aria-controls="panel-gas" data-tab="gas">Gas</button>
         <button type="button" role="tab" id="tab-indoor" aria-controls="panel-indoor" data-tab="indoor" hidden>Thermostat</button>
       </div>
-      <div role="tabpanel" id="panel-power" aria-labelledby="tab-power"><div class="head"><h2 data-help="net">Net power, W (below zero is export)</h2><div class="legend" id="l-power"></div></div><div class="plot" id="p-power"></div></div>
-      <div role="tabpanel" id="panel-electricity" aria-labelledby="tab-electricity"><div class="head"><h2 id="h-energy" data-help="energy">Electricity, kWh</h2><div class="legend"><span><i style="background:var(--s1)"></i>Import</span><span><i style="background:var(--s2)"></i>Export (drawn below zero)</span><span class="paler" hidden>Paler: earlier periods</span></div></div><div class="plot" id="p-energy"></div></div>
+      <div role="tabpanel" id="panel-power" aria-labelledby="tab-power"><div class="head"><h2 data-help="net">Net power, W (below zero is sent back)</h2><div class="legend" id="l-power"></div></div><div class="plot" id="p-power"></div></div>
+      <div role="tabpanel" id="panel-electricity" aria-labelledby="tab-electricity"><div class="head"><h2 id="h-energy" data-help="energy">Electricity, kWh</h2><div class="legend"><span><i style="background:var(--s1)"></i>From the grid</span><span><i style="background:var(--s2)"></i>Sent back (drawn below zero)</span><span class="paler" hidden>Paler: earlier periods</span></div></div><div class="plot" id="p-energy"></div></div>
       <div role="tabpanel" id="panel-indoor" aria-labelledby="tab-indoor"><div class="head"><h2 data-help="indoor">Indoor temperature, °C</h2><div class="legend"><span><i style="background:var(--s1);height:2px;vertical-align:middle"></i>Measured</span><span><i style="background:var(--ink2);height:2px;vertical-align:middle"></i>Set to</span><span><i style="background:var(--s2);opacity:.3"></i>Heating on</span></div></div><div class="plot" id="p-indoor"></div></div>
       <div role="tabpanel" id="panel-gas" aria-labelledby="tab-gas"><div class="head"><h2 id="h-gas" data-help="gasbars">Gas, m³</h2><div class="legend"><span class="paler" hidden>Paler: earlier periods</span></div></div><div class="plot" id="p-gas"></div></div>
     </div>
@@ -200,7 +200,7 @@ th:first-child, td:first-child { text-align: left; }
         <button type="button" role="tab" id="tab-phase-volts" aria-controls="panel-phase-volts" data-tab="phase-volts">Voltage</button>
         <button type="button" role="tab" id="tab-phase-amps" aria-controls="panel-phase-amps" data-tab="phase-amps">Current</button>
       </div>
-      <div role="tabpanel" id="panel-phase-power" aria-labelledby="tab-phase-power"><div class="head"><h2 data-help="phases">Power per phase, W (below zero is export)</h2><div class="legend phases"></div></div><div class="plot" id="p-phases"></div></div>
+      <div role="tabpanel" id="panel-phase-power" aria-labelledby="tab-phase-power"><div class="head"><h2 data-help="phases">Power per phase, W (below zero is sent back)</h2><div class="legend phases"></div></div><div class="plot" id="p-phases"></div></div>
       <div role="tabpanel" id="panel-phase-volts" aria-labelledby="tab-phase-volts"><div class="head"><h2 data-help="volts">Voltage per phase, V</h2><div class="legend phases"></div></div><div class="plot" id="p-volts"></div><div class="sub" id="volts-note"></div></div>
       <div role="tabpanel" id="panel-phase-amps" aria-labelledby="tab-phase-amps"><div class="head"><h2 data-help="amps">Current per phase, A</h2><div class="legend phases"></div></div><div class="plot" id="p-amps"></div></div>
       <div class="explain">
@@ -312,29 +312,29 @@ const HELP = {
   insights: ["Insights", "Worked out from the daily history that this app keeps. The texts improve as the history grows, and say so when there is too little data."],
   scatter: ["Gas against temperature", "Each dot is one full day. When heating, dots go up to the left: the colder, the more gas. Dots well above the others are days with unusual use."],
   versus: ["Compare", "Finished days only, so today is not included. Changes against a year earlier only use days that are known in both years, so they are fair even when a period is not complete. Winter runs from December to February and belongs to the year it starts in."],
-  power: ["Power now", "What your home takes from the grid at this moment, or delivers to it when it says \u201cExporting\u201d. With solar panels, your real consumption is higher than this, because the meter does not see what your panels supply directly."],
+  power: ["Power now", "What your home takes from the grid at this moment, or sends back to it when it says \u201cSending back\u201d. With solar panels, your real consumption is higher than this, because the meter does not see what your panels supply directly."],
   phases: ["Phases L1, L2 and L3", "Electricity enters your home over three separate lines. Each group in your fuse box is on one of them, so it is normal that they differ. The bill uses the sum. There is a longer explanation below the graphs per phase."],
   indoor: ["Thermostat", "The room temperature your thermostat measures, what it is set to, and when it asked the boiler for heat. Read directly from the thermostat over your home network every minute."],
   heating: ["Gas per degree below 18 °C", "Gas used on full days, divided by how many degrees the average outdoor temperature was below 18 °C. A lower number means less gas for the same cold. Days that average above 15 °C are left out of the bars, because the number says little then."],
   summary: ["Daily and weekly summary", "Full days only, from midnight to midnight, so today is not included. An asterisk means that readings are missing at the start or end."],
   csv: ["Download", "CSV files for Excel or Numbers, for the time range you selected. Totals has one line per bar in the graphs, with euro estimates. All readings has every stored reading and can be large for 30 days."],
-  alerts: ["Alerts", "Warns when you import a lot for 5 minutes, or when the meter stops answering. Change the limits in config.json. With an address there, alerts are also sent to your phone or another service."],
+  alerts: ["Alerts", "Warns when you use a lot from the grid for 5 minutes, or when the meter stops answering. Change the limits in config.json. With an address there, alerts are also sent to your phone or another service."],
   tariff: ["Tariff 1 and 2", "The meter counts in two registers. On Dutch meters, tariff 1 is the low rate, usually at night and at weekends, and tariff 2 the normal rate. It only affects your bill if your contract has two rates."],
-  import: ["Imported in total", "All electricity taken from the grid since the meter was installed. This is the meter reading, not this year\u2019s usage."],
-  export: ["Exported in total", "All electricity delivered to the grid since the meter was installed, usually surplus from solar panels."],
+  import: ["Total from the grid", "All electricity taken from the grid since the meter was installed. This is the meter reading, not this year\u2019s usage."],
+  export: ["Total sent back", "All electricity sent back to the grid since the meter was installed, usually surplus from solar panels."],
   gas: ["Gas in total", "The gas meter reading in cubic metres. Depending on the meter, it updates every 5 minutes or every hour, so it runs behind the electricity figures."],
   split: ["Split per tariff", "T1 is what was counted at the low rate and T2 at the normal rate. Together they make the total."],
   today: ["Today", "Usage since midnight, in euros and in kWh or m³. If the app was not running at midnight, it counts from its first reading and shows since when."],
   euro: ["Euro estimates", "Usage times the prices in prices.json. They are estimates: fixed costs, feed-in fees and earlier price changes are not included. For the meter totals, today\u2019s price is applied to all past usage, so that is not what you paid."],
-  weather: ["Weather and your energy", "Current weather for the place in config.json, with what it may mean for your usage. W/m² is the strength of the sunlight: near 0 in the dark, up to about 1,000 in full summer sun. Links with gas and export appear after 7 full days of readings."],
+  weather: ["Weather and your energy", "Current weather for the place in config.json, with what it may mean for your usage. W/m² is the strength of the sunlight: near 0 in the dark, up to about 1,000 in full summer sun. Links with gas and electricity sent back appear after 7 full days of readings."],
   range: ["Time range", "The period that the totals and graphs below show. \u201c7 days\u201d and \u201c30 days\u201d include today so far."],
   compare: ["Compare with", "Adds earlier periods of the same length to the totals and to the net power, electricity and gas graphs. Earlier periods stop at the same point as the current one, so the comparison is fair."],
   unit: ["Bars in", "Shows the electricity and gas graphs in kWh and m³, or in estimated euros."],
   totals: ["Totals for this period", "What went through the meter in the selected period. An asterisk means readings are missing at the start or end, so the total is not exact."],
-  cost: ["Net cost", "Import plus gas, minus export, at the prices in prices.json."],
-  peak: ["Highest 15 min", "The clock quarter with the highest average import, worked out from the readings. It shows how heavily your connection was used at its busiest, for example while cooking or charging a car."],
-  net: ["Net power", "The flow at the grid connection: above zero you import, below zero you export. Over longer ranges each point is an average, so short peaks look lower. Gaps mean that the app was not running."],
-  energy: ["Electricity", "Energy per 5 minutes, hour or day, depending on the range. Import is drawn above zero and export below. Both can occur in the same bar, at different moments."],
+  cost: ["Net cost", "Electricity from the grid plus gas, minus what you sent back, at the prices in prices.json."],
+  peak: ["Highest 15 min", "The clock quarter with the highest average use from the grid, worked out from the readings. It shows how heavily your connection was used at its busiest, for example while cooking or charging a car."],
+  net: ["Net power", "The flow at the grid connection: above zero you use power from the grid, below zero you send it back. Over longer ranges each point is an average, so short peaks look lower. Gaps mean that the app was not running."],
+  energy: ["Electricity", "Energy per 5 minutes, hour or day, depending on the range. What you use from the grid is drawn above zero and what you send back below. Both can occur in the same bar, at different moments."],
   gasbars: ["Gas", "Gas used per 5 minutes, hour or day, depending on the range. Heating, hot water and cooking all count."],
   volts: ["Voltage", "The grid pressure on each phase. It is normally around 230 V and may vary between 207 and 253 V. On sunny days it can rise, and solar inverters switch off when it gets too high."],
   amps: ["Current", "How much current each phase carries. It tells you how close a phase is to its main fuse, which is often 25 A per phase. Check your own fuse box."],
@@ -493,7 +493,7 @@ function drawTotals() {
   const box = $("p-totals");
   box.replaceChildren();
   const table = html("table", html("div", box, null, "scroll-x")), head = html("tr", html("thead", table)), body = html("tbody", table);
-  ["Period", "Import kWh", "Export kWh", "Gas m³", ...(prices ? ["Net cost"] : []), "Highest 15 min"].forEach(c => {
+  ["Period", "From the grid kWh", "Sent back kWh", "Gas m³", ...(prices ? ["Net cost"] : []), "Highest 15 min"].forEach(c => {
     const th = html("th", head, c), key = { "Net cost": "cost", "Highest 15 min": "peak" }[c];
     if (key) th.append(helpButton(key));
   });
@@ -522,7 +522,7 @@ function drawTotals() {
     const top = html("td", tr, h.peak ? `${fmt(h.peak.w)} W` : "No data");
     if (h.peak) html("small", top, stamp(h.peak.t));
   });
-  html("div", box, (prices ? "Net cost is import plus gas, minus export. " : "") + (previous.length ? "Earlier periods stop at the same point as this one, so the totals cover equal time." : "") + (partial ? " * Readings are missing at the start or end, so this total is not exact and no percentage is shown." : ""), "sub");
+  html("div", box, (prices ? "Net cost is electricity from the grid plus gas, minus what you sent back. " : "") + (previous.length ? "Earlier periods stop at the same point as this one, so the totals cover equal time." : "") + (partial ? " * Readings are missing at the start or end, so this total is not exact and no percentage is shown." : ""), "sub");
 }
 
 function drawBars(id, name, series, unit) {
@@ -830,7 +830,7 @@ function drawVersus() {
     svg("rect", { x: c.x((i + .5) / n) + (groups / 2 - k - 1) * slot + (slot - w) / 2, y: Math.min(y0, y1), width: w, height: Math.max(1, Math.abs(y1 - y0)), rx: Math.min(3, w / 3), fill: color, opacity: fade(p) }, c.marks);
   }));
   const table = html("table", box, null, "plain"), head = html("tr", html("thead", table)), body = html("tbody", table);
-  ["Period", "Import kWh", "Export kWh", "Gas m³", ...(prices ? ["Net cost"] : []), "Outdoor °C"].forEach(t => html("th", head, t + (average && !/°C|Period/.test(t) ? " per day" : "")));
+  ["Period", "From the grid kWh", "Sent back kWh", "Gas m³", ...(prices ? ["Net cost"] : []), "Outdoor °C"].forEach(t => html("th", head, t + (average && !/°C|Period/.test(t) ? " per day" : "")));
   let some = false;
   for (const p of periods) {
     const tr = html("tr", body), name = html("td", tr, p.label), least = Math.min(...["import", "export", "gas"].map(k => p.days[k]).filter(Boolean));
@@ -861,7 +861,7 @@ async function loadSummary() {
     const box = $("s-table");
     box.replaceChildren();
     const table = html("table", box, null, "plain"), head = html("tr", html("thead", table)), body = html("tbody", table);
-    ["Period", "Net cost", "Import", "Export", "Gas", "Highest 15 min"].forEach(c => html("th", head, c));
+    ["Period", "Net cost", "From the grid", "Sent back", "Gas", "Highest 15 min"].forEach(c => html("th", head, c));
     const day = t => new Date(t * 1000).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
     for (const p of rows) {
       const tr = html("tr", body), known = Object.values(p.totals).some(v => v != null), last = day(p.end - 7200);
@@ -934,9 +934,9 @@ function draw() {
   $("h-gas").textContent = inEuro ? "Gas, €" : "Gas, m³";
   drawTotals();
   drawPower();
-  drawBars("p-energy", "Electricity imported and exported", [
-    { key: "import", name: "Import", sign: 1, color: "var(--s1)" },
-    { key: "export", name: "Export", sign: -1, color: "var(--s2)" }], "kWh");
+  drawBars("p-energy", "Electricity from the grid and sent back", [
+    { key: "import", name: "From the grid", sign: 1, color: "var(--s1)" },
+    { key: "export", name: "Sent back", sign: -1, color: "var(--s2)" }], "kWh");
   drawBars("p-gas", "Gas used", [{ key: "gas", name: "Gas", sign: 1, color: "var(--s3)" }], "m³");
   drawAllPhases();
   if (history.thermostat) drawIndoor();
@@ -960,7 +960,7 @@ async function loadLatest() {
     const before = JSON.stringify(prices);
     prices = p && !p.error ? p : null;
     $("prices").textContent = !p ? "" : p.error ? `⚠ ${p.error}` :
-      `Euro amounts use €${fmt(p.import_per_kwh, 3)} per kWh imported, €${fmt(p.export_per_kwh, 3)} per kWh exported and €${fmt(p.gas_per_m3, 3)} per m³ gas${p.import_t1_per_kwh != null || p.export_t1_per_kwh != null ? ", with separate rates per tariff where known" : ""}${p.note ? ` (${p.note})` : ""}. Change them in ~/.p1reader/prices.json. Fixed costs are not included.`;
+      `Euro amounts use €${fmt(p.import_per_kwh, 3)} per kWh from the grid, €${fmt(p.export_per_kwh, 3)} per kWh sent back and €${fmt(p.gas_per_m3, 3)} per m³ gas${p.import_t1_per_kwh != null || p.export_t1_per_kwh != null ? ", with separate rates per tariff where known" : ""}${p.note ? ` (${p.note})` : ""}. Change them in ~/.p1reader/prices.json. Fixed costs are not included.`;
     for (const key of ["import", "export", "gas"]) {
       const v = r && r[`${key}_${key === "gas" ? "m3" : "kwh"}`];
       const meter = r && { [key]: v, [`${key}_t1`]: r[`${key}_t1_kwh`], [`${key}_t2`]: r[`${key}_t2_kwh`] };
@@ -985,7 +985,7 @@ async function loadLatest() {
     $("version").hidden = !version;
     $("version").firstElementChild.textContent = `Version ${version}`;
     if (r) {
-      $("power-label").textContent = r.power_w < 0 ? "Exporting now" : "Importing now";
+      $("power-label").textContent = r.power_w < 0 ? "Sending back now" : "From the grid now";
       $("power").textContent = r.power_w == null ? "–" : `${fmt(Math.abs(r.power_w))} W`;
       $("phases").textContent = [r.l1_w, r.l2_w, r.l3_w].map((v, i) => v == null ? null : `L${i + 1} ${fmt(v)} W`).filter(Boolean).join(" · ");
       $("import").textContent = `${fmt(r.import_kwh, 1)} kWh`;
